@@ -51,7 +51,10 @@ function vnoise(x,y){
 }
 // forcedSeed 仅供读档重建；默认路径必须保持 (Math.random()*1e9)|0，以免改变启动期 RNG 序列
 // 契约：hash/vnoise 与下方 tile 生成不得引入随机，否则 seed-only 地形恢复会失效
-const scoreAt=(wx,wy,ix,iy)=>dist(wx,wy,CEN,CEN)+vnoise(ix*FIELD.noiseScale,iy*FIELD.noiseScale)*FIELD.noiseAmp;
+// 地形随机一律从世界格坐标派生（wx-0.5 == ix-OFF），不用数组下标：
+// 扩容时 OFF 变化会让同一世界格的下标整体平移，导致装饰与地形阈值重掷（中间区域“重新加载”）。
+// Lv0 时 OFF=0、wx-0.5==ix，因此初始地形与既有基线逐值不变。
+const scoreAt=(wx,wy)=>dist(wx,wy,CEN,CEN)+vnoise((wx-0.5)*FIELD.noiseScale,(wy-0.5)*FIELD.noiseScale)*FIELD.noiseAmp;
 // 资源撒点：初始地图与扩张环带共用同一套密度逻辑，类型名派生哈希盐，不写死类型分支
 const nodeTypes=()=>Object.keys(FIELD.nodeCounts);
 const nodeDensity=()=>{
@@ -107,8 +110,8 @@ function reallocWorld(r){
 }
 function fillTerrain(r){
   for(let iy=0;iy<GRID;iy++)for(let ix=0;ix<GRID;ix++){
-    const c=cellCenterWorld(ix,iy),land=scoreAt(c[0],c[1],ix,iy)<r||dist(c[0],c[1],CEN,CEN)<FIELD.coreSafe;
-    tiles[iy*GRID+ix]={land,sand:false,v:hash(ix*3,iy*7)};
+    const c=cellCenterWorld(ix,iy),land=scoreAt(c[0],c[1])<r||dist(c[0],c[1],CEN,CEN)<FIELD.coreSafe;
+    tiles[iy*GRID+ix]={land,sand:false,v:hash((ix-OFF)*3,(iy-OFF)*7)};
   }
   const seen=new Uint8Array(NN),stack=[(CEN+OFF|0)*GRID+(CEN+OFF|0)];seen[stack[0]]=1;
   while(stack.length){
@@ -121,7 +124,7 @@ function fillTerrain(r){
   for(let i=0;i<NN;i++)if(!seen[i])tiles[i].land=false;
   for(let iy=0;iy<GRID;iy++)for(let ix=0;ix<GRID;ix++){
     const t=tiles[iy*GRID+ix],c=cellCenterWorld(ix,iy);
-    if(t.land)t.sand=scoreAt(c[0],c[1],ix,iy)>r-FIELD.sandWidth;
+    if(t.land)t.sand=scoreAt(c[0],c[1])>r-FIELD.sandWidth;
   }
 }
 function rebuildEdgeSpawns(r){
@@ -187,7 +190,7 @@ function bakeChunk(cx,cy){
     }
     if(!t.sand){
       if(t.v>.82){g.strokeStyle='rgba(111,224,138,.4)';g.lineWidth=1.2;
-        for(let i=0;i<3;i++){const ox=c[0]+(hash(ix*9+i,iy)-.5)*30,oy=c[1]+(hash(ix,iy*9+i)-.5)*12;
+        for(let i=0;i<3;i++){const ox=c[0]+(hash((ix-OFF)*9+i,iy-OFF)-.5)*30,oy=c[1]+(hash(ix-OFF,(iy-OFF)*9+i)-.5)*12;
           g.beginPath();g.moveTo(ox,oy);g.lineTo(ox+2,oy-5);g.stroke();}}
       else if(t.v<.1){g.fillStyle='rgba(87,230,255,.35)';g.beginPath();g.arc(c[0]+(t.v-.05)*180,c[1],1.5,0,TAU);g.fill();}
       else if(t.v>.45&&t.v<.5){g.fillStyle='rgba(120,140,145,.5)';g.beginPath();g.ellipse(c[0]-8,c[1]+3,3.5,2,0,0,TAU);g.fill();}

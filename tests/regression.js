@@ -385,6 +385,38 @@ testCase('R37_field_resize_reverse', () => {
   assert.ok(subset(trace.lv2,trace.back2),'缩到 Lv2 不产生新节点');
   assert.ok(subset(trace.back1,trace.lv1),'再缩一圈 Lv1 历史节点全保留');
   assert.equal(trace.back0,trace.lv0,'缩回 Lv0 节点集合与基准逐点一致');
+
+  // 机制断言：地形与装饰的随机源必须由世界格坐标派生，不随 OFF 漂移。
+  // 扩张后深内陆（远离沙带）的地形状态与装饰种子 v 必须逐格不变；
+  // 只验证不变量，不绑任何资源/地形类型名。
+  const decor = JSON.parse(makeEnv().run(`(()=>{
+    initRun(12345);S.endless=true;
+    const snap=()=>{const m=new Map();for(let iy=0;iy<GRID;iy++)for(let ix=0;ix<GRID;ix++){
+      const t=tiles[iy*GRID+ix];m.set((ix-OFF)+','+(iy-OFF),{v:t.v,land:t.land,sand:t.sand});}return m;};
+    const out=[];
+    for(let lv=1;lv<=5;lv++){
+      const before=snap(),oldR=radiusForLevel(lv-1);
+      S.day=1+lv*FIELD.period;resizeField(lv);
+      const after=snap();
+      let deepV=0,deepState=0,allV=0,deepTotal=0;
+      const deepEdge=radiusForLevel(0)-FIELD.sandWidth-FIELD.delta; // 始终远离沙带的内核
+      for(const [k,old] of before){const now=after.get(k);if(!now)continue;
+        if(Math.abs(now.v-old.v)>1e-9)allV++;
+        const [x,y]=k.split(',').map(Number);
+        if(dist(x+.5,y+.5,CEN,CEN)<deepEdge){deepTotal++;
+          if(Math.abs(now.v-old.v)>1e-9)deepV++;
+          if(now.land!==old.land||now.sand!==old.sand)deepState++;}
+      }
+      out.push({lv,off:OFF,allV,deepV,deepState,deepTotal});
+    }
+    return JSON.stringify(out);
+  })()`));
+  for (const row of decor) {
+    assert.equal(row.deepTotal > 0, true, `Lv${row.lv} 有深内陆样本可比`);
+    assert.equal(row.deepV, 0, `Lv${row.lv}(OFF=${row.off}) 深内陆装饰种子不重掷`);
+    assert.equal(row.deepState, 0, `Lv${row.lv}(OFF=${row.off}) 深内陆地形不重掷`);
+    assert.equal(row.allV, 0, `Lv${row.lv}(OFF=${row.off}) 全图装饰种子逐格稳定`);
+  }
 });
 
 testCase('R1_settlement', () => {

@@ -126,6 +126,7 @@ render(); syncHUD();
 `FIELD`（`00-core:6`）是半径语义的唯一配置源：陆地、沙滩、出生边缘、节点密度、触发周期、每次增量与上限全部由它推导。`radiusForLevel(level)` 是半径唯一计算路径；`levelForDay(day)` 在第 15、29、43…… 天给出新等级。
 
 - `expandField()` 只在无尽模式执行，用 `reallocWorld → fillTerrain → rebuildEdgeSpawns` 按 `(seed, 世界坐标, 半径)` 纯函数重算地形：旧陆地不变、旧沙变陆、外侧长新沙。
+- **地形随机源必须是世界格坐标，不是数组下标**：`scoreAt` 的噪声与 `tile.v`（装饰种子）、草丛点缀的 hash 都用 `ix-OFF`（= `wx-0.5`）派生。扩容时 `OFF` 变化会让数组下标整体平移，若用下标派生会让非环带区域的地形阈值与装饰整片重掷（看起来「重新加载」）；`Lv0` 时 `OFF=0`，世界格坐标与下标相等，因此初始地形与基线逐值不变。
 - `scatterNodes(cells, opts)` 是**唯一的资源撒点入口**：初始地图与扩张环带都走它。`nodeTypes()` 从 `FIELD.nodeCounts` 取类型、`nodeDensity()` 从配额与最小距离算密度，类型名经 `typeSalt()` 派生独立哈希通道——避免某类资源因先命中而独吞。新增类型只需改 `FIELD`，无需改撒点代码。
 - 初始轮次 salt=0、无来源标记；扩张轮次 `salt=lv` 并带 `spawnLv/spawnDelay`，全程不调用 `Math.random`。新环带节点只在 `oldR - sandWidth` 以外的陆地非沙格撒点，旧区域不受影响。
 - `S.fieldLevel` 是唯一持久化状态（`S_SAVE_FIELDS`），读档时按它重建地形；旧档缺字段按 0 处理。
