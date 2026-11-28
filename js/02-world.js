@@ -329,7 +329,13 @@ const CELL=2;let CW=Math.ceil(GRID/CELL),CN=CW*CW;
 let solidGrid=new Array(CN),foeGrid=new Array(CN);
 for(let i=0;i<CN;i++){solidGrid[i]=[];foeGrid[i]=[];}
 let solids=[];
+// 空间哈希：插入端 cellIdx 与查询端 forXxx 必须共用同一套坐标换算（都带 OFF）。
+// 实体一律用世界坐标；OFF 随场地扩容变化，查询漏加 OFF 会与插入格错位 CELL 的整数倍，
+// 表现为扩张后近战/弹道/索敌全部落空。cellSpan 是唯一的查询格范围换算口。
 const cellIdx=(x,y)=>clamp((y+OFF)/CELL|0,0,CW-1)*CW+clamp((x+OFF)/CELL|0,0,CW-1);
+const cellSpan=(x,y,r)=>[
+  clamp((x+OFF-r)/CELL|0,0,CW-1),clamp((x+OFF+r)/CELL|0,0,CW-1),
+  clamp((y+OFF-r)/CELL|0,0,CW-1),clamp((y+OFF+r)/CELL|0,0,CW-1)];
 function rebuildSolids(){
   solids=[{x:core.x,y:core.y,r:core.r,kind:2,obj:core}];
   for(const n of nodes)if(n.alive)solids.push({x:n.x,y:n.y,r:.36,kind:0,obj:n});
@@ -338,8 +344,7 @@ function rebuildSolids(){
   for(const s of solids)solidGrid[cellIdx(s.x,s.y)].push(s);
 }
 function forSolids(x,y,r,cb){
-  const x0=clamp((x-r)/CELL|0,0,CW-1),x1=clamp((x+r)/CELL|0,0,CW-1);
-  const y0=clamp((y-r)/CELL|0,0,CW-1),y1=clamp((y+r)/CELL|0,0,CW-1);
+  const [x0,x1,y0,y1]=cellSpan(x,y,r);
   for(let cy=y0;cy<=y1;cy++)for(let cx=x0;cx<=x1;cx++){const a=solidGrid[cy*CW+cx];for(let i=0;i<a.length;i++)cb(a[i]);}
 }
 function rebuildFoeGrid(){
@@ -347,8 +352,7 @@ function rebuildFoeGrid(){
   for(const f of foes)if(!f.dead)foeGrid[cellIdx(f.x,f.y)].push(f);
 }
 function forFoes(x,y,r,cb){
-  const x0=clamp((x-r)/CELL|0,0,CW-1),x1=clamp((x+r)/CELL|0,0,CW-1);
-  const y0=clamp((y-r)/CELL|0,0,CW-1),y1=clamp((y+r)/CELL|0,0,CW-1);
+  const [x0,x1,y0,y1]=cellSpan(x,y,r);
   for(let cy=y0;cy<=y1;cy++)for(let cx=x0;cx<=x1;cx++){const a=foeGrid[cy*CW+cx];for(let i=0;i<a.length;i++)cb(a[i]);}
 }
 let tileCost=new Float32Array(NN),coreField=new Float32Array(NN),plyField=new Float32Array(NN);

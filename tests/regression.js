@@ -262,6 +262,32 @@ testCase('R36_field_expansion', () => {
   const legacy = env.run(`(()=>{const s=captureSnapshot();delete s.S.fieldLevel;initRun();restoreSnapshot(s);
     return JSON.stringify({level:S.fieldLevel,grid:GRID,off:OFF});})()`);
   assert.deepEqual(JSON.parse(legacy), { level: 0, grid: 40, off: 0 }, '旧档按 0 级恢复');
+
+  // 机制断言：空间哈希的插入端与查询端在任意 OFF（任意扩张等级）都必须对称。
+  // 不绑任何攻击或实体名——只验证「在某点插入，必能在该点查到」这一空间索引不变量。
+  const spatial = JSON.parse(makeEnv().run(`(()=>{
+    initRun(12345);S.endless=true;
+    const out=[];
+    for(let lv=0;lv<=5;lv++){
+      if(lv)resizeField(lv);
+      foes.length=0;
+      const targets=[[P.x+1.5,P.y],[P.x-3,P.y+2],[CEN+lv+3,CEN-lv-2]];
+      for(const [x,y] of targets)foes.push({x,y,hp:1,max:1,dead:false});
+      rebuildFoeGrid();
+      const found=targets.map(([x,y])=>{let n=0;forFoes(x,y,1.2,()=>n++);return n;});
+      solids.length=0;
+      for(const [x,y] of targets)solids.push({x,y,r:.3,kind:0,obj:{}});
+      for(let i=0;i<CN;i++)solidGrid[i].length=0;
+      for(const s of solids)solidGrid[cellIdx(s.x,s.y)].push(s);
+      const solidFound=targets.map(([x,y])=>{let n=0;forSolids(x,y,1.2,()=>n++);return n;});
+      out.push({lv,off:OFF,foe:found,solid:solidFound});
+    }
+    return JSON.stringify(out);
+  })()`));
+  for (const row of spatial) {
+    assert.ok(row.foe.every(n => n >= 1), `Lv${row.lv}(OFF=${row.off}) 各点的敌人都能被空间查询命中`);
+    assert.ok(row.solid.every(n => n >= 1), `Lv${row.lv}(OFF=${row.off}) 各点的障碍都能被空间查询命中`);
+  }
 });
 
 testCase('R37_field_resize_reverse', () => {
