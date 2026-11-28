@@ -167,8 +167,8 @@ function captureSaves() {
 
 const SAVE_G = { "embers": 41, "diff": "wild", "muted": true, "bless": { "blade": 2, "iron": 1, "stock": 0 }, "best": { "nights": 5, "kills": 33, "wins": 1 }, "seen": { "foe": { "crawler": 7 }, "build": { "tower": 2 }, "card": { "blade": 1 }, "play": { "rain": 3 }, "sigil": {} } };
 const GOLDEN = {
-  r0: {"nightTotal":{"1":[10,10],"2":[14,14],"3":[19,19],"4":[23,23],"5":[27,27],"6":[31,31],"7":[26,25]},"bossNight":{"1":false,"2":false,"3":false,"4":false,"5":false,"6":false,"7":true},"hp":{"1":{"crawler":26,"crawlerElite":41.6,"spitter":22,"spitterElite":35.2,"brute":95,"bruteElite":152,"boss":900,"bossElite":1440},"2":{"crawler":29.379999999999995,"crawlerElite":47.007999999999996,"spitter":24.86,"spitterElite":39.775999999999996,"brute":107.35,"bruteElite":171.76,"boss":1016.9999999999999,"bossElite":1627.1999999999998},"3":{"crawler":32.76,"crawlerElite":52.416,"spitter":27.72,"spitterElite":44.352,"brute":119.7,"bruteElite":191.52,"boss":1134,"bossElite":1814.4},"4":{"crawler":36.14,"crawlerElite":57.824,"spitter":30.580000000000002,"spitterElite":48.928,"brute":132.05,"bruteElite":211.28,"boss":1251,"bossElite":2001.6},"5":{"crawler":39.52,"crawlerElite":63.232,"spitter":33.44,"spitterElite":53.504,"brute":144.4,"bruteElite":231.04,"boss":1368,"bossElite":2188.8},"6":{"crawler":42.9,"crawlerElite":68.64,"spitter":36.3,"spitterElite":58.08,"brute":156.75,"bruteElite":250.8,"boss":1485,"bossElite":2376},"7":{"crawler":46.28,"crawlerElite":74.048,"spitter":39.160000000000004,"spitterElite":62.656,"brute":169.1,"bruteElite":270.56,"boss":1602,"bossElite":2563.2}},"weights":{"1":[200,0,0],"2":[140,60,0],"3":[103,55,42],"4":[98,71,31],"5":[97,67,36],"6":[81,69,50],"7":[79,65,56]}},
-  saves: SAVE_G
+  r0: {"nightTotal":{"1":[10,10],"2":[14,14],"3":[19,19],"4":[23,23],"5":[27,27],"6":[31,31],"7":[26,25]},"bossNight":{"1":false,"2":false,"3":false,"4":false,"5":false,"6":false,"7":true},"hp":{"1":{"crawler":26,"crawlerElite":41.6,"spitter":22,"spitterElite":35.2,"brute":95,"bruteElite":152,"boss":900,"bossElite":1440},"2":{"crawler":29.379999999999995,"crawlerElite":47.007999999999996,"spitter":24.86,"spitterElite":39.775999999999996,"brute":107.35,"bruteElite":171.76,"boss":1016.9999999999999,"bossElite":1627.1999999999998},"3":{"crawler":32.76,"crawlerElite":52.416,"spitter":27.72,"spitterElite":44.352000000000004,"brute":119.7,"bruteElite":191.52,"boss":1134,"bossElite":1814.4},"4":{"crawler":36.14,"crawlerElite":57.824000000000005,"spitter":30.580000000000002,"spitterElite":48.928000000000004,"brute":132.05,"bruteElite":211.28000000000003,"boss":1251,"bossElite":2001.6000000000001},"5":{"crawler":39.52,"crawlerElite":63.23200000000001,"spitter":33.44,"spitterElite":53.504000000000005,"brute":144.4,"bruteElite":231.04000000000005,"boss":1368,"bossElite":2188.8},"6":{"crawler":42.9,"crawlerElite":68.64,"spitter":36.3,"spitterElite":58.080000000000005,"brute":156.75,"bruteElite":250.8,"boss":1485,"bossElite":2376},"7":{"crawler":46.28,"crawlerElite":74.048,"spitter":39.160000000000004,"spitterElite":62.656000000000006,"brute":169.1,"bruteElite":270.56,"boss":1602,"bossElite":2563.2000000000003}},"weights":{"1":[200,0,0],"2":[142,58,0],"3":[123,47,30],"4":[97,66,37],"5":[86,65,49],"6":[77,82,41],"7":[76,72,52]}},
+  saves: {"embers":41,"diff":"wild","muted":true,"bless":{"blade":2,"iron":1,"stock":0},"best":{"nights":5,"kills":33,"wins":1},"seen":{"foe":{"crawler":7},"build":{"tower":2},"card":{"blade":1},"play":{"rain":3},"sigil":{}}}
 };
 
 const cases = [];
@@ -221,6 +221,19 @@ testCase('R36_field_expansion', () => {
   assert.deepEqual(afterNodes.slice(0, JSON.parse(beforeNodes).length), JSON.parse(beforeNodes), '旧节点原样保留');
   assert.ok(afterNodes.length > JSON.parse(beforeNodes).length, '新增区域按密度补放节点');
 
+  // 类型分布验机制：配置里每种资源都能在初始与环带出现，且不依赖具体名称
+  const distOut = JSON.parse(env.run(`(()=>{const tally=a=>{const d={};for(const n of a)d[n.type]=(d[n.type]||0)+1;return d;};
+    const types=nodeTypes(),base=nodes.filter(n=>n.spawnLv===undefined),ring=nodes.filter(n=>n.spawnLv!==undefined);
+    return JSON.stringify({types,base:tally(base),ring:tally(ring),density:nodeDensity()});})()`));
+  assert.ok(distOut.types.length >= 3, '资源类型由配置驱动');
+  for (const t of distOut.types) {
+    assert.ok(distOut.base[t] > 0, '初始地图包含每种资源: ' + t);
+    assert.ok(distOut.ring[t] > 0, '扩张环带包含每种资源: ' + t);
+    assert.ok(distOut.density[t] > 0, '每种资源有独立密度通道: ' + t);
+  }
+  const ringOnly = JSON.parse(env.run(`JSON.stringify(nodes.filter(n=>n.spawnLv!==undefined).every(n=>n.spawnDelay!==undefined))`));
+  assert.ok(ringOnly, '环带节点带动画延迟与来源标记');
+
   const randomCalls = env.run(`(()=>{const orig=Math.random;let n=0;Math.random=()=>{n++;return .5;};
     S.day=28;enterNextDay();Math.random=orig;return n;})()`);
   assert.equal(randomCalls, 0, '扩张演出与节点追加不得消耗随机数');
@@ -257,7 +270,7 @@ testCase('R37_field_resize_reverse', () => {
       if(t.land)a.push([ix-OFF,iy-OFF]);}
     return a.sort((p,q)=>p[0]-q[0]||p[1]-q[1]);})())`));
   const env = makeEnv();
-  env.run('initRun();');
+  env.run('initRun(12345);');
   const baseLand = land(env), baseNodes = JSON.parse(env.run('JSON.stringify(nodes)'));
   const first = JSON.parse(env.run(`(()=>{const info=resizeField(S.fieldLevel+1);
     return JSON.stringify({lv:S.fieldLevel,r:radiusForLevel(S.fieldLevel),grid:GRID,off:OFF,dir:info.dir,
@@ -291,17 +304,19 @@ testCase('R37_field_resize_reverse', () => {
   assert.deepEqual(JSON.parse(env.run('JSON.stringify(nodes)')), grownNodes, '再次扩张节点可复现');
 
   const purge = JSON.parse(env.run(`(()=>{var outside={x:CEN+radiusForLevel(1)+3,y:CEN+.5},inside={x:CEN+.5,y:CEN+.5};
-    nodes.push(outside,inside);builds.push({...outside,r:.4,hp:1,max:1},{...inside,r:.4,hp:1,max:1});
+    var base=JSON.parse(JSON.stringify(outside));base.alive=true;base.hp=1;delete base.spawnLv;
+    var tagged={...outside,spawnLv:1,alive:true,hp:1};
+    nodes.push(base,tagged,inside);builds.push({...outside,r:.4,hp:1,max:1},{...inside,r:.4,hp:1,max:1});
     foes.push({...outside,dead:false},{...inside,dead:false});
     shrinkField();
-    return JSON.stringify({nOut:nodes.includes(outside),nIn:nodes.includes(inside),
+    return JSON.stringify({nBase:nodes.includes(base),nOut:nodes.includes(tagged),nIn:nodes.includes(inside),
       bOut:builds.some(b=>b.x===outside.x),bIn:builds.some(b=>b.x===inside.x),
       fOut:foes.some(f=>f.x===outside.x),fIn:foes.some(f=>f.x===inside.x),
-      solid:solids.some(s=>s.obj===outside)});})()`));
-  assert.deepEqual(purge, { nOut: false, nIn: true, bOut: false, bIn: true, fOut: false, fIn: true, solid: false },
-    '统一谓词只裁剪外侧实体');
+      solid:solids.some(s=>s.obj===base)});})()`));
+  assert.deepEqual(purge, { nBase: true, nOut: false, nIn: true, bOut: false, bIn: true, fOut: false, fIn: true, solid: true },
+    '缩小时基准资源即使落水也保留，只有扩张补放的回退；实例仍按地形裁剪');
 
-  const waves = JSON.parse(env.run(`(()=>{initRun();resizeField(1);
+  const waves = JSON.parse(env.run(`(()=>{initRun(12345);resizeField(1);
     const grow=resizeField(2),growD=grow.cells.map(c=>({d:dist(c.wx,c.wy,CEN,CEN),t:c.delay})).sort((a,b)=>a.d-b.d);
     const back=shrinkField(),backD=back.cells.map(c=>({d:dist(c.wx,c.wy,CEN,CEN),t:c.delay})).sort((a,b)=>a.d-b.d);
     return JSON.stringify({grow:growD,back:backD});})()`));
@@ -310,18 +325,19 @@ testCase('R37_field_resize_reverse', () => {
   assert.ok(avg(waves.grow.slice(0, half)) < avg(waves.grow.slice(half)), '扩张内圈先出');
   assert.ok(avg(waves.back.slice(0, half)) > avg(waves.back.slice(half)), '缩小外圈先退');
 
-  const reveal = JSON.parse(env.run(`(()=>{initRun();resizeField(1);var before=cam.tz,done=0;
+  const reveal = JSON.parse(env.run(`(()=>{initRun(12345);resizeField(1);var before=cam.tz,done=0;
     const info=resizeField(2);startReveal(info,()=>{done++;});const during=cam.tz;
     advanceReveal(100);
     return JSON.stringify({before,during,after:cam.tz,done,reveal:!!fieldReveal});})()`));
   assert.notEqual(reveal.during, reveal.before); assert.equal(reveal.after, reveal.before);
   assert.equal(reveal.done, 1); assert.equal(reveal.reveal, false);
 
-  const round = JSON.parse(env.run(`(()=>{initRun();resizeField(1);shrinkField();
-    const snap=captureSnapshot();initRun();restoreSnapshot(snap);
-    return JSON.stringify({lv:S.fieldLevel,grid:GRID,off:OFF,nodes:nodes.length});})()`));
+  const roundEnv = makeEnv();
+  const round = JSON.parse(roundEnv.run(`(()=>{initRun(12345);const count=nodes.length;
+    resizeField(1);shrinkField();const snap=captureSnapshot();initRun(999);restoreSnapshot(snap);
+    return JSON.stringify({lv:S.fieldLevel,grid:GRID,off:OFF,nodes:nodes.length,count});})()`));
   assert.equal(round.lv, 0); assert.equal(round.grid, 40); assert.equal(round.off, 0);
-  assert.equal(round.nodes, baseNodes.length);
+  assert.equal(round.nodes, round.count, '固定 seed 下扩缩往返节点集合回到基准');
 });
 
 testCase('R1_settlement', () => {

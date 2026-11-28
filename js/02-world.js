@@ -52,6 +52,47 @@ function vnoise(x,y){
 // forcedSeed 仅供读档重建；默认路径必须保持 (Math.random()*1e9)|0，以免改变启动期 RNG 序列
 // 契约：hash/vnoise 与下方 tile 生成不得引入随机，否则 seed-only 地形恢复会失效
 const scoreAt=(wx,wy,ix,iy)=>dist(wx,wy,CEN,CEN)+vnoise(ix*FIELD.noiseScale,iy*FIELD.noiseScale)*FIELD.noiseAmp;
+// 资源撒点：初始地图与扩张环带共用同一套密度逻辑，类型名派生哈希盐，不写死类型分支
+const nodeTypes=()=>Object.keys(FIELD.nodeCounts);
+const nodeDensity=()=>{
+  const area=Math.PI*FIELD.baseLand*FIELD.baseLand,d={};
+  for(const t of nodeTypes())d[t]=FIELD.nodeCounts[t]/Math.max(1,area-Math.PI*FIELD.nodeMinD[t]*FIELD.nodeMinD[t]);
+  return d;
+};
+const typeSalt=t=>{let h=0;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return h;};
+// cells: [{wx,wy,ix,iy}]；salt 区分撒点轮次，lv 标记扩张补放对象，spawnDelay 供动画用
+function scatterNodes(cells,opts={}){
+  const density=nodeDensity(),salt=opts.salt||0;let added=0;
+  for(const c of cells){
+    if(nodes.length>=FIELD.maxNodes)break;
+    const d=dist(c.wx,c.wy,CEN,CEN);
+    if(nodes.some(n=>dist(n.x,n.y,c.wx,c.wy)<FIELD.nodeSpacing))continue;
+    if(builds.some(b=>dist(b.x,b.y,c.wx,c.wy)<.9))continue;
+    for(const type of nodeTypes()){
+      const s=typeSalt(type);
+      if(d<FIELD.nodeMinD[type]||hash(c.ix+salt+s,c.iy-salt-s)>=density[type])continue;
+      const hp=TUNE.node.hits[type];
+      const n={type,x:c.wx,y:c.wy,hp,max:hp,alive:true,shake:0,
+        sway:hash(c.ix+salt,c.iy-salt)*TAU,s:.85+hash(c.ix-salt,c.iy+salt)*.35};
+      if(opts.lv!==undefined)n.spawnLv=opts.lv;
+      if(opts.spawnDelay)n.spawnDelay=opts.spawnDelay(c);
+      nodes.push(n);added++;break;
+    }
+  }
+  return added;
+}
+// 取一圈陆地非沙格：minR/maxR 限定环带，缺省取整图
+function landCells(minR,maxR){
+  const cells=[];
+  for(let iy=0;iy<GRID;iy++)for(let ix=0;ix<GRID;ix++){
+    const t=tiles[iy*GRID+ix];if(!t.land||t.sand)continue;
+    const c=cellCenterWorld(ix,iy),d=dist(c[0],c[1],CEN,CEN);
+    if(minR!==undefined&&d<minR)continue;
+    if(maxR!==undefined&&d>=maxR)continue;
+    cells.push({wx:c[0],wy:c[1],ix,iy});
+  }
+  return cells;
+}
 // 网格扩容：坐标中心 CEN 固定，GRID 只向两侧扩，OFF 把世界坐标映射到新数组
 function reallocWorld(r){
   GRID=gridFor(r);NN=GRID*GRID;OFF=offFor(r);
@@ -103,21 +144,8 @@ function genWorld(forcedSeed,lvl=0){
   reallocWorld(r);fillTerrain(r);rebuildEdgeSpawns(r);
   bakeGround();bakeMask();
   nodes=[];
-  // 基础节点永远在原 40×40 域内掷点：RNG 次数不随半径变化，保护前 7 夜基线与读档一致性
-  const place=(type,count,minD)=>{
-    let tries=0;
-    while(count>0&&tries++<FIELD.nodeTries){
-      const x=rand(3,BASE_GRID-3),y=rand(3,BASE_GRID-3),t=tileAt(x,y);
-      if(!t||!t.land||t.sand)continue;
-      if(dist(x,y,CEN,CEN)<minD)continue;
-      if(nodes.some(n=>dist(n.x,n.y,x,y)<FIELD.nodeSpacing))continue;
-      const hp=TUNE.node.hits[type];
-      nodes.push({type,x,y,hp,max:hp,alive:true,shake:0,sway:rand(TAU),s:rand(.85,1.2)});count--;
-    }
-  };
-  place('tree',FIELD.nodeCounts.tree,FIELD.nodeMinD.tree);
-  place('rock',FIELD.nodeCounts.rock,FIELD.nodeMinD.rock);
-  place('crys',FIELD.nodeCounts.crys,FIELD.nodeMinD.crys);
+  // 初始与扩张共用一套密度撒点；初始轮次 salt=0，全部标记为基准资源（无 spawnLv）
+  scatterNodes(landCells(),{salt:0});
   fogBlobs=[];
   for(let i=0;i<9;i++)fogBlobs.push({x:rand(-400,400),y:rand(-300,300),s:rand(180,420),vx:rand(4,12)*(Math.random()<.5?-1:1),a:rand(.05,.12),ph:rand(TAU)});
   rebuildSolids();rebuildTileCost();fieldDirty=true;
@@ -238,16 +266,23 @@ function resizeField(targetLv,opts={}){
   }
   // 缩小前先给被裁掉的节点留一份纯渲染快照，节点沉没由演出层负责
   const keep=typeof opts.keep==='function'?opts.keep:()=>false;
-  const outside=o=>{
+  // 两类实体分开判定：
+  //   资源节点——缩小时只回退扩张补放的（带 spawnLv），基准资源即使落在收回区也保留；
+  //   其余实例（建筑/敌人/掉落/特效）——仍按新地形裁剪，避免落水悬空引用。
+  const resourceOutside=o=>{
     if(keep(o))return false;
-    // 环带补放的对象带来源标记，收缩时一律回退；其余对象按新地形判定
-    if(dir<0&&o.spawnDelay!==undefined)return true;
+    if(dir<0)return o.spawnLv!==undefined;
     const i=tileIndex(o.x,o.y);return i<0||!tiles[i].land;
   };
-  if(dir<0)for(const n of nodes)if(outside(n))
+  const instanceOutside=o=>{
+    if(keep(o))return false;
+    const i=tileIndex(o.x,o.y);return i<0||!tiles[i].land;
+  };
+  if(dir<0)for(const n of nodes)if(resourceOutside(n))
     revealGhosts.push({...n,despawnDelay:revealDelay(n.x,n.y,n.x|0,n.y|0,oldR,r)});
-  for(const arr of [nodes,builds,foes,picks,parts,floats,slashes,ghosts,warns,shots])
-    for(let i=arr.length-1;i>=0;i--)if(outside(arr[i]))arr.splice(i,1);
+  for(let i=nodes.length-1;i>=0;i--)if(resourceOutside(nodes[i]))nodes.splice(i,1);
+  for(const arr of [builds,foes,picks,parts,floats,slashes,ghosts,warns,shots])
+    for(let i=arr.length-1;i>=0;i--)if(instanceOutside(arr[i]))arr.splice(i,1);
   if(dir>0)appendRingNodes(oldR,r,targetLv);
   bakeGround();bakeMask();
   rebuildSolids();rebuildTileCost();rebuildFoeGrid();
@@ -256,26 +291,10 @@ function resizeField(targetLv,opts={}){
   return {oldR,r,dir,viewR:Math.max(oldR,r),cells,ghosts:revealGhosts};
 }
 function appendRingNodes(oldR,r,lv){
-  const area=Math.PI*FIELD.baseLand*FIELD.baseLand,density={};
-  for(const t in FIELD.nodeCounts)
-    density[t]=FIELD.nodeCounts[t]/Math.max(1,area-Math.PI*FIELD.nodeMinD[t]*FIELD.nodeMinD[t]);
-  if(nodes.length>=FIELD.maxNodes)return;
-  for(let iy=0;iy<GRID;iy++)for(let ix=0;ix<GRID;ix++){
-    const t=tiles[iy*GRID+ix];if(!t.land||t.sand)continue;
-    const c=cellCenterWorld(ix,iy);
-    if(dist(c[0],c[1],CEN,CEN)<oldR-FIELD.sandWidth)continue;
-    if(nodes.some(n=>dist(n.x,n.y,c[0],c[1])<FIELD.nodeSpacing))continue;
-    if(builds.some(b=>dist(b.x,b.y,c[0],c[1])<.9))continue;
-    for(const type in FIELD.nodeCounts){
-      if(hash(ix+lv*101,iy-lv*37)>=density[type])continue;
-      const hp=TUNE.node.hits[type];
-      nodes.push({type,x:c[0],y:c[1],hp,max:hp,alive:true,shake:0,
-        sway:hash(ix+lv*11,iy+lv*7)*TAU,s:.85+hash(ix-lv*5,iy+lv*3)*.35,
-        spawnDelay:revealDelay(c[0],c[1],ix,iy,oldR,r)});
-      break;
-    }
-    if(nodes.length>=FIELD.maxNodes)return;
-  }
+  // 与初始地图共用撒点器：盐和等级绑定，确保每类资源都有独立哈希通道，且扩张不消耗随机数
+  scatterNodes(landCells(oldR-FIELD.sandWidth),{
+    salt:lv,lv,spawnDelay:c=>revealDelay(c.wx,c.wy,c.ix,c.iy,oldR,r)
+  });
 }
 function startReveal(info,onDone){
   const reduced=reduceMotion||(typeof reducedMotion==='function'&&reducedMotion());

@@ -126,11 +126,12 @@ render(); syncHUD();
 `FIELD`（`00-core:6`）是半径语义的唯一配置源：陆地、沙滩、出生边缘、节点密度、触发周期、每次增量与上限全部由它推导。`radiusForLevel(level)` 是半径唯一计算路径；`levelForDay(day)` 在第 15、29、43…… 天给出新等级。
 
 - `expandField()` 只在无尽模式执行，用 `reallocWorld → fillTerrain → rebuildEdgeSpawns` 按 `(seed, 世界坐标, 半径)` 纯函数重算地形：旧陆地不变、旧沙变陆、外侧长新沙。
-- 新环带的节点用 `hash` 派生，扩张全程不调用 `Math.random`；旧节点原样保留。
+- `scatterNodes(cells, opts)` 是**唯一的资源撒点入口**：初始地图与扩张环带都走它。`nodeTypes()` 从 `FIELD.nodeCounts` 取类型、`nodeDensity()` 从配额与最小距离算密度，类型名经 `typeSalt()` 派生独立哈希通道——避免某类资源因先命中而独吞。新增类型只需改 `FIELD`，无需改撒点代码。
+- 初始轮次 salt=0、无来源标记；扩张轮次 `salt=lv` 并带 `spawnLv/spawnDelay`，全程不调用 `Math.random`。新环带节点只在 `oldR - sandWidth` 以外的陆地非沙格撒点，旧区域不受影响。
 - `S.fieldLevel` 是唯一持久化状态（`S_SAVE_FIELDS`），读档时按它重建地形；旧档缺字段按 0 处理。
 - 演出状态 `fieldReveal` 只活内存：`enterNextDay` 先冻结玩法并播潮线/噪声侵蚀动画，结束或跳过后才调用 `openDawn()`；`prefers-reduced-motion` 直接跳过。
 - 可逆入口 `resizeField(targetLv, opts)` 同时服务扩张与缩小：`expandField()` 是正式流程包装，`shrinkField()` 每次降一级。演出单元用 `{from,to}` 地形状态而不是类型名；潮线延迟按方向归一化，缩小时外圈先退、节点沉没、小地图熄灭。
-- 缩小时按**新地形**统一裁剪外侧实体，环带补放对象带来源标记一并回退；被裁节点只留一份渲染快照做沉没动画，不进逻辑数组或存档。`opts.keep` 是通用例外入口（测试场用来保护测试桩），引擎不认识具体实体。
+- 缩小时两类实体分开判定：**资源节点**只回退带 `spawnLv` 的扩张补放对象，基准资源即使落在收回区也保留（设计取舍：玩家看得见资源不会凭空消失，代价是可能浮在水面）；**实例**（建筑/敌人/掉落/特效）仍按新地形裁剪，避免落水悬空引用。被裁节点只留一份渲染快照做沉没动画，不进逻辑数组或存档。`opts.keep` 是通用例外入口（测试场用来保护测试桩），引擎不认识具体实体。
 - 测试场 `testbed.html` / `js/testbed.js` 的「扩张 / 缩小」按钮直接调用上述入口，不进黎明流程、不打断每秒兜底；演出推进随 `S.speed`，单帧按钮也能逐帧观察。
 
 ## 下一步
