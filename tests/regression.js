@@ -338,6 +338,27 @@ testCase('R37_field_resize_reverse', () => {
     return JSON.stringify({lv:S.fieldLevel,grid:GRID,off:OFF,nodes:nodes.length,count});})()`));
   assert.equal(round.lv, 0); assert.equal(round.grid, 40); assert.equal(round.off, 0);
   assert.equal(round.nodes, round.count, '固定 seed 下扩缩往返节点集合回到基准');
+
+  // 机制断言：逐级扩张时历史节点是子集；缩一圈只退当前环带，历史环带不消失。
+  // 用位置签名做集合比较，不绑任何资源类型名或卡名。
+  const sigEnv = makeEnv();
+  const trace = JSON.parse(sigEnv.run(`(()=>{
+    initRun(12345);S.endless=true;
+    const sig=()=>nodes.map(n=>n.x.toFixed(4)+','+n.y.toFixed(4)).sort().join(';');
+    const at={lv0:sig()};
+    for(let lv=1;lv<=3;lv++){S.day=1+lv*FIELD.period;resizeField(lv);at['lv'+lv]=sig();}
+    resizeField(2);at.back2=sig();
+    resizeField(1);at.back1=sig();
+    resizeField(0);at.back0=sig();
+    return JSON.stringify(at);})()`));
+  const subset=(sup,sub)=>{const a=new Set(sup.split(';')),b=sub.split(';');return b.every(x=>a.has(x));};
+  assert.ok(subset(trace.lv1,trace.lv0),'扩张后历史节点仍在（Lv0⊆Lv1）');
+  assert.ok(subset(trace.lv2,trace.lv1),'逐级扩张历史节点仍在（Lv1⊆Lv2）');
+  assert.ok(subset(trace.lv3,trace.lv2),'逐级扩张历史节点仍在（Lv2⊆Lv3）');
+  assert.ok(subset(trace.back2,trace.lv2),'缩一圈只退当前环带，Lv2 历史节点全保留');
+  assert.ok(subset(trace.lv2,trace.back2),'缩到 Lv2 不产生新节点');
+  assert.ok(subset(trace.back1,trace.lv1),'再缩一圈 Lv1 历史节点全保留');
+  assert.equal(trace.back0,trace.lv0,'缩回 Lv0 节点集合与基准逐点一致');
 });
 
 testCase('R1_settlement', () => {

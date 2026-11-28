@@ -267,12 +267,16 @@ function resizeField(targetLv,opts={}){
   // 缩小前先给被裁掉的节点留一份纯渲染快照，节点沉没由演出层负责
   const keep=typeof opts.keep==='function'?opts.keep:()=>false;
   // 两类实体分开判定：
-  //   资源节点——缩小时只回退扩张补放的（带 spawnLv），基准资源即使落在收回区也保留；
+  //   资源节点——基准资源永不回退；扩张补放的只回退落在收回环带的（按新地形几何判定）。
+  //     不比较 spawnLv 数值：跳级扩张会把多个环带标成同一级，标记不可靠；
+  //     世界坐标在新地形里是否仍为可撒点的非沙陆地，才是「是否被收回」的唯一真源。
   //   其余实例（建筑/敌人/掉落/特效）——仍按新地形裁剪，避免落水悬空引用。
   const resourceOutside=o=>{
     if(keep(o))return false;
-    if(dir<0)return o.spawnLv!==undefined;
-    const i=tileIndex(o.x,o.y);return i<0||!tiles[i].land;
+    const i=tileIndex(o.x,o.y);
+    if(dir>0)return i<0||!tiles[i].land; // 扩张只增陆地：仅防御性裁剪落水资源
+    if(o.spawnLv===undefined)return false; // 缩小：基准资源即使在收回区也保留
+    return i<0||!tiles[i].land||tiles[i].sand; // 缩小：补放资源落回沙/水才算收回
   };
   const instanceOutside=o=>{
     if(keep(o))return false;
