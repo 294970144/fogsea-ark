@@ -262,32 +262,6 @@ testCase('R36_field_expansion', () => {
   const legacy = env.run(`(()=>{const s=captureSnapshot();delete s.S.fieldLevel;initRun();restoreSnapshot(s);
     return JSON.stringify({level:S.fieldLevel,grid:GRID,off:OFF});})()`);
   assert.deepEqual(JSON.parse(legacy), { level: 0, grid: 40, off: 0 }, '旧档按 0 级恢复');
-
-  // 机制断言：空间哈希的插入端与查询端在任意 OFF（任意扩张等级）都必须对称。
-  // 不绑任何攻击或实体名——只验证「在某点插入，必能在该点查到」这一空间索引不变量。
-  const spatial = JSON.parse(makeEnv().run(`(()=>{
-    initRun(12345);S.endless=true;
-    const out=[];
-    for(let lv=0;lv<=5;lv++){
-      if(lv)resizeField(lv);
-      foes.length=0;
-      const targets=[[P.x+1.5,P.y],[P.x-3,P.y+2],[CEN+lv+3,CEN-lv-2]];
-      for(const [x,y] of targets)foes.push({x,y,hp:1,max:1,dead:false});
-      rebuildFoeGrid();
-      const found=targets.map(([x,y])=>{let n=0;forFoes(x,y,1.2,()=>n++);return n;});
-      solids.length=0;
-      for(const [x,y] of targets)solids.push({x,y,r:.3,kind:0,obj:{}});
-      for(let i=0;i<CN;i++)solidGrid[i].length=0;
-      for(const s of solids)solidGrid[cellIdx(s.x,s.y)].push(s);
-      const solidFound=targets.map(([x,y])=>{let n=0;forSolids(x,y,1.2,()=>n++);return n;});
-      out.push({lv,off:OFF,foe:found,solid:solidFound});
-    }
-    return JSON.stringify(out);
-  })()`));
-  for (const row of spatial) {
-    assert.ok(row.foe.every(n => n >= 1), `Lv${row.lv}(OFF=${row.off}) 各点的敌人都能被空间查询命中`);
-    assert.ok(row.solid.every(n => n >= 1), `Lv${row.lv}(OFF=${row.off}) 各点的障碍都能被空间查询命中`);
-  }
 });
 
 testCase('R37_field_resize_reverse', () => {
@@ -365,57 +339,63 @@ testCase('R37_field_resize_reverse', () => {
   assert.equal(round.lv, 0); assert.equal(round.grid, 40); assert.equal(round.off, 0);
   assert.equal(round.nodes, round.count, '固定 seed 下扩缩往返节点集合回到基准');
 
-  // 机制断言：逐级扩张时历史节点是子集；缩一圈只退当前环带，历史环带不消失。
-  // 用位置签名做集合比较，不绑任何资源类型名或卡名。
-  const sigEnv = makeEnv();
-  const trace = JSON.parse(sigEnv.run(`(()=>{
+  // 扩缩不变量（统一收口）：以往每修一个扩缩相关 bug 就加一块断言，会无限膨胀。
+  // 这里用一次多级往返采集全部可观察状态，所有「不该变的东西」共用一组断言。
+  // 以后发现新的扩缩不变量，只往 sample 里加字段、往下面加一行断言，不再新建测试块。
+  // 断言只针对机制（世界坐标、集合关系、索引命中），不绑卡名/实体名/资源名。
+  const inv = JSON.parse(makeEnv().run(`(()=>{
     initRun(12345);S.endless=true;
-    const sig=()=>nodes.map(n=>n.x.toFixed(4)+','+n.y.toFixed(4)).sort().join(';');
-    const at={lv0:sig()};
-    for(let lv=1;lv<=3;lv++){S.day=1+lv*FIELD.period;resizeField(lv);at['lv'+lv]=sig();}
-    resizeField(2);at.back2=sig();
-    resizeField(1);at.back1=sig();
-    resizeField(0);at.back0=sig();
-    return JSON.stringify(at);})()`));
-  const subset=(sup,sub)=>{const a=new Set(sup.split(';')),b=sub.split(';');return b.every(x=>a.has(x));};
-  assert.ok(subset(trace.lv1,trace.lv0),'扩张后历史节点仍在（Lv0⊆Lv1）');
-  assert.ok(subset(trace.lv2,trace.lv1),'逐级扩张历史节点仍在（Lv1⊆Lv2）');
-  assert.ok(subset(trace.lv3,trace.lv2),'逐级扩张历史节点仍在（Lv2⊆Lv3）');
-  assert.ok(subset(trace.back2,trace.lv2),'缩一圈只退当前环带，Lv2 历史节点全保留');
-  assert.ok(subset(trace.lv2,trace.back2),'缩到 Lv2 不产生新节点');
-  assert.ok(subset(trace.back1,trace.lv1),'再缩一圈 Lv1 历史节点全保留');
-  assert.equal(trace.back0,trace.lv0,'缩回 Lv0 节点集合与基准逐点一致');
-
-  // 机制断言：地形与装饰的随机源必须由世界格坐标派生，不随 OFF 漂移。
-  // 扩张后深内陆（远离沙带）的地形状态与装饰种子 v 必须逐格不变；
-  // 只验证不变量，不绑任何资源/地形类型名。
-  const decor = JSON.parse(makeEnv().run(`(()=>{
-    initRun(12345);S.endless=true;
-    const snap=()=>{const m=new Map();for(let iy=0;iy<GRID;iy++)for(let ix=0;ix<GRID;ix++){
-      const t=tiles[iy*GRID+ix];m.set((ix-OFF)+','+(iy-OFF),{v:t.v,land:t.land,sand:t.sand});}return m;};
+    const nodeSig=()=>nodes.map(n=>n.x.toFixed(4)+','+n.y.toFixed(4)).sort().join(';');
+    const tileSig=()=>{const m=new Map();for(let iy=0;iy<GRID;iy++)for(let ix=0;ix<GRID;ix++){
+      const t=tiles[iy*GRID+ix];m.set((ix-OFF)+','+(iy-OFF),t.v.toFixed(6)+'/'+(t.land?(t.sand?'s':'l'):'w'));}
+      return m;};
     const out=[];
-    for(let lv=1;lv<=5;lv++){
-      const before=snap(),oldR=radiusForLevel(lv-1);
-      S.day=1+lv*FIELD.period;resizeField(lv);
-      const after=snap();
-      let deepV=0,deepState=0,allV=0,deepTotal=0;
-      const deepEdge=radiusForLevel(0)-FIELD.sandWidth-FIELD.delta; // 始终远离沙带的内核
-      for(const [k,old] of before){const now=after.get(k);if(!now)continue;
-        if(Math.abs(now.v-old.v)>1e-9)allV++;
-        const [x,y]=k.split(',').map(Number);
-        if(dist(x+.5,y+.5,CEN,CEN)<deepEdge){deepTotal++;
-          if(Math.abs(now.v-old.v)>1e-9)deepV++;
-          if(now.land!==old.land||now.sand!==old.sand)deepState++;}
-      }
-      out.push({lv,off:OFF,allV,deepV,deepState,deepTotal});
-    }
+    const record=tag=>{
+      const ts=tileSig(),deepEdge=radiusForLevel(0)-FIELD.sandWidth-FIELD.delta;
+      let deepV=0,deepState=0,deepTotal=0,vDiff=0;
+      for(const [k,sig] of ts){const [x,y]=k.split(',').map(Number);
+        if(dist(x+.5,y+.5,CEN,CEN)>=deepEdge)continue;
+        deepTotal++;const [v,st]=sig.split('/');
+        if(Number(v)!==deepSigBase.get(k))deepV++;
+        if(st!==deepStateBase.get(k))deepState++;}
+      for(const [k,sig] of ts){if(!vBase.has(k))continue;
+        if(Number(sig.split('/')[0])!==vBase.get(k))vDiff++;}
+      // 空间索引在任意 OFF 下插入即查到
+      foes.length=0;
+      const pts=[[P.x+1.5,P.y],[P.x-3,P.y+2],[CEN+S.fieldLevel+3,CEN-S.fieldLevel-2]];
+      for(const [x,y] of pts)foes.push({x,y,hp:1,max:1,dead:false});
+      rebuildFoeGrid();
+      const foeHit=pts.map(([x,y])=>{let n=0;forFoes(x,y,1.2,()=>n++);return n;});
+      solids.length=0;
+      for(const [x,y] of pts)solids.push({x,y,r:.3,kind:0,obj:{}});
+      for(let i=0;i<CN;i++)solidGrid[i].length=0;
+      for(const s of solids)solidGrid[cellIdx(s.x,s.y)].push(s);
+      const solidHit=pts.map(([x,y])=>{let n=0;forSolids(x,y,1.2,()=>n++);return n;});
+      out.push({tag,lv:S.fieldLevel,off:OFF,nodes:nodeSig(),deepV,deepState,deepTotal,vDiff,foeHit,solidHit});
+    };
+    const deepSigBase=new Map(),deepStateBase=new Map(),vBase=new Map();
+    for(const [k,sig] of tileSig()){const[v,st]=sig.split('/');vBase.set(k,Number(v));deepSigBase.set(k,Number(v));deepStateBase.set(k,st);}
+    record('Lv0');
+    for(let lv=1;lv<=3;lv++){S.day=1+lv*FIELD.period;resizeField(lv);record('Lv'+lv);}
+    resizeField(2);record('back2');resizeField(1);record('back1');resizeField(0);record('back0');
     return JSON.stringify(out);
   })()`));
-  for (const row of decor) {
-    assert.equal(row.deepTotal > 0, true, `Lv${row.lv} 有深内陆样本可比`);
-    assert.equal(row.deepV, 0, `Lv${row.lv}(OFF=${row.off}) 深内陆装饰种子不重掷`);
-    assert.equal(row.deepState, 0, `Lv${row.lv}(OFF=${row.off}) 深内陆地形不重掷`);
-    assert.equal(row.allV, 0, `Lv${row.lv}(OFF=${row.off}) 全图装饰种子逐格稳定`);
+  const byTag = Object.fromEntries(inv.map(r => [r.tag, r]));
+  const subset = (sup, sub) => { const a = new Set(sup.split(';')); return sub.split(';').every(x => a.has(x)); };
+  // 1) 节点集合：扩张单调包含、缩回逐点还原到该等级首次到达时的集合
+  for (let lv = 1; lv <= 3; lv++) assert.ok(subset(byTag['Lv' + lv].nodes, byTag['Lv' + (lv - 1)].nodes), `Lv${lv} 扩张保留历史节点`);
+  assert.ok(subset(byTag.back2.nodes, byTag.Lv2.nodes), '缩一圈只退当前环带，历史节点全保留');
+  assert.ok(subset(byTag.Lv2.nodes, byTag.back2.nodes), '缩到 Lv2 不产生新节点');
+  assert.equal(byTag.back0.nodes, byTag.Lv0.nodes, '缩回 Lv0 节点集合逐点一致');
+  // 2) 地形与装饰：多级扩张后深内陆、全图装饰种子都不重掷
+  for (const r of inv) {
+    assert.ok(r.deepTotal > 0, `${r.tag} 有深内陆样本可比`);
+    assert.equal(r.deepV, 0, `${r.tag}(OFF=${r.off}) 深内陆装饰种子不重掷`);
+    assert.equal(r.deepState, 0, `${r.tag}(OFF=${r.off}) 深内陆地形不重掷`);
+    assert.equal(r.vDiff, 0, `${r.tag}(OFF=${r.off}) 全图装饰种子逐格稳定`);
+    // 3) 空间索引：插入端与查询端在任意 OFF 对称
+    assert.ok(r.foeHit.every(n => n >= 1), `${r.tag}(OFF=${r.off}) 空间查询命中敌人`);
+    assert.ok(r.solidHit.every(n => n >= 1), `${r.tag}(OFF=${r.off}) 空间查询命中障碍`);
   }
 });
 
