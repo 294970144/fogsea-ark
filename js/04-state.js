@@ -223,6 +223,11 @@ function restoreSnapshot(s){
   _putObj(DECK,d.DECK);
   core.hp=d.core.hp;core.max=d.core.max;core.flash=0;core.beam=0;
   _putArr(builds,d.builds.map(o=>_clone(o)));
+  // 旧存档箭塔没有档位/攻击方式字段：补齐默认值，升级与连射状态不跨档残留
+  builds.forEach(b=>{if(b.type==='tower'){
+    b.lv=clamp(b.lv||1,1,3);if(!TOWER_MODES[b.mode])b.mode='single';
+    b.upT=0;b.upTo=0;b.atkT=0;b.burstLeft=0;b.burstT=0;b.burstDmg=0;
+  }});
   _putArr(foes,d.foes.map(o=>_clone(o)));
   _putArr(warns,d.warns.map(o=>_clone(o)));
   _putArr(shots,d.shots.map(o=>_clone(o)));

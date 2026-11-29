@@ -29,6 +29,32 @@ const BUILDS={
   cannon:{name:'雾晶炮',hp:115,r:.46,range:6.6,dmg:26,rate:2.4},
   manawell:{name:'法力之井',hp:80,r:.40,range:3.4,regen:3}
 };
+/* ---------------- 箭塔攻击方式 & 升级档位 ----------------
+   五种攻击方式共用一张表：逻辑（07-combat）、渲染（09-render）、
+   塔身面板与图鉴（10-ui）都按 id 引用，改数值只改这里。
+   dmg/rate 为普通档基准；档位倍率见 TOWER_TIERS。 */
+const TOWER_MODES={
+  single:{name:'单发射击',icon:'reach',col:'#8fe3d0',dmg:9,rate:.85,spd:12,
+    desc:'精准单箭，稳定输出。'},
+  burst:{name:'连射',icon:'sigBurst',col:'#ffd166',dmg:4,rate:1.15,count:3,gap:.09,spd:14,
+    desc:'短间隔三连箭，压制单个目标。'},
+  lob:{name:'抛射攻击',icon:'rain',col:'#ffb454',dmg:16,rate:1.7,radius:1.25,spd:7,
+    desc:'抛物线越过障碍，落点范围伤害。'},
+  fan:{name:'散射攻击',icon:'sigScatter',col:'#57e6ff',dmg:4,rate:1.25,count:5,spread:52,spd:12,
+    desc:'扇面五箭，覆盖成片敌群。'},
+  pierce:{name:'穿透射击',icon:'bolt',col:'#6fd8ff',dmg:13,rate:1.3,pierce:4,spd:18,
+    desc:'高速贯穿箭，一线最多穿透 4 个敌人。'}
+};
+const TOWER_MODE_IDS=Object.keys(TOWER_MODES);
+const TOWER_TIERS=[
+  {name:'普通箭塔',hp:95,dmg:1,rate:1,range:0,modes:['single'],up:{wood:14,stone:8}},
+  {name:'精锐箭塔',hp:150,dmg:1.35,rate:.92,range:.6,modes:['single','burst','lob'],up:{wood:12,stone:12,crys:10}},
+  {name:'传奇箭塔',hp:220,dmg:1.8,rate:.85,range:1.2,modes:TOWER_MODE_IDS,up:null}
+];
+const TOWER_UP_TIME=1.4;
+const towerTier=b=>TOWER_TIERS[clamp((b.lv||1)-1,0,2)];
+const towerMode=b=>TOWER_MODES[b.mode]||TOWER_MODES.single;
+const towerRange=b=>BUILDS.tower.range+towerTier(b).range;
 /* enemy meta：firstNight / crysDrop 供刷怪与图鉴共用；
    spitter 的射击参数、boss 的召唤与践踏参数一并归入，新增敌人只需在此登记。 */
 const FOES={
@@ -87,7 +113,7 @@ const CDEFS={
   wall:{id:'wall',kind:'build',build:'wall',name:'木墙',icon:'wall',color:'#e0b070',cost:{wood:8},
     desc:'筑起木墙阻挡雾裔。打出后卡牌回到弃牌堆，可再次抽到。',w:26},
   tower:{id:'tower',kind:'build',build:'tower',name:'箭塔',icon:'tower',color:'#8fe3d0',cost:{wood:12,stone:6},
-    desc:'自动射击 5.6 格内最近雾裔，每 0.85 秒 9 点伤害。',w:24},
+    desc:'自动射击 5.6 格内最近雾裔，每 0.85 秒 9 点伤害。点击场上箭塔可切换攻击方式并升级：普通 → 精锐 → 传奇，逐步解锁连射、抛射、散射与穿透。',w:24},
   totem:{id:'totem',kind:'build',build:'totem',name:'愈灵图腾',icon:'totem',color:'#6fe08a',cost:{wood:10,crys:4},
     desc:'每秒为 3.2 格内的守灯人恢复 4 点生命。',w:16},
   cannon:{id:'cannon',kind:'build',build:'cannon',name:'雾晶炮',icon:'cannon',color:'#57e6ff',cost:{stone:10,crys:10},

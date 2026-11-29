@@ -84,6 +84,9 @@ function sfx(n){
     case 'card':tone(420,660,.09,'triangle',.13);noise(.05,.1,2000,'highpass');break;
     case 'salvage':tone(500,180,.22,'sawtooth',.14);noise(.18,.18,900);break;
     case 'swap':tone(420,700,.1,'sine',.12);tone(700,980,.09,'sine',.08,.06);break;
+    case 'lob':noise(.12,.14,1200,'bandpass');tone(500,220,.12,'sine',.08);break;
+    case 'pierceArrow':tone(1400,300,.1,'sawtooth',.07);noise(.06,.1,2600,'highpass');break;
+    case 'thud':tone(120,60,.14,'triangle',.16);noise(.1,.2,500,'lowpass',.05);break;
     case 'heal':[523,784,1046].forEach((f,i)=>tone(f,f,.2,'sine',.12,i*.06));break;
     case 'ward':tone(320,760,.16,'sine',.14);tone(640,960,.12,'sine',.08,.04);break;
     case 'repair':tone(220,180,.05,'triangle',.2);tone(260,220,.05,'triangle',.2,.09);tone(880,1100,.12,'sine',.1,.18);break;

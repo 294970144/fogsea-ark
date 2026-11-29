@@ -734,11 +734,72 @@ function updateFoes(dt){
   for(let i=foes.length-1;i>=0;i--)if(foes[i].dead)foes.splice(i,1);
   rebuildFoeGrid(); // 敌人移动后重建，箭塔索敌与弹体碰撞才不会查到旧坐标
 }
+function towerArrow(b,ang,spd,dmg,kind,extra){
+  shots.push(Object.assign({x:b.x,y:b.y,vx:Math.cos(ang)*spd,vy:Math.sin(ang)*spd,
+    type:'arrow',dmg,life:1.1,z:22,kind},extra));
+}
 function updateBuilds(dt){
   for(const b of builds){
     b.flash=Math.max(0,b.flash-dt);b.pulse+=dt;
     const def=BUILDS[b.type];
-    if(b.type==='tower'||b.type==='cannon'){
+    if(b.type==='tower'){
+      if(b.atkT>0)b.atkT=Math.max(0,b.atkT-dt);
+      // 升级中：金环环绕，停火；完成后升档、耐久回满并解锁新攻击方式
+      if(b.upT>0){
+        b.upT-=dt;
+        if(b.upT<=0){
+          b.upT=0;b.lv=clamp(b.upTo||b.lv+1,1,3);b.upTo=0;
+          const tier=towerTier(b);b.max=tier.hp;b.hp=tier.hp;
+          FX.cast('tower',b.x,b.y);FX.towerUpgrade(b.x,b.y);
+          floater(b.x,b.y-.4,tier.name,'#ffd166',true);sfx('level');
+          const news=tier.modes.filter(m=>!TOWER_TIERS[b.lv-2].modes.includes(m)).map(m=>TOWER_MODES[m].name);
+          toast(`${tier.name} · 解锁 ${news.join(' / ')}`,'good');
+          if(typeof towerSel!=='undefined'&&towerSel===b&&typeof refreshTowerPanel==='function')refreshTowerPanel();
+        }
+        continue;
+      }
+      const tier=towerTier(b),mode=towerMode(b),range=def.range+tier.range;
+      b.cd-=dt;let best=null,bd=range;
+      forFoes(b.x,b.y,range,f=>{if(f.dead)return;const d=dist(b.x,b.y,f.x,f.y);if(d<bd){bd=d;best=f;}});
+      if(best){
+        const ta=Math.atan2(best.y-b.y,best.x-b.x);
+        let da=ta-b.ang;while(da>Math.PI)da-=TAU;while(da<-Math.PI)da+=TAU;
+        b.ang+=da*Math.min(1,dt*8);
+        if(b.cd<=0){
+          b.cd=mode.rate*tier.rate;b.flash=.08;b.atkT=.3;
+          const dmg=mode.dmg*tier.dmg*P.towerMult;
+          if(b.mode==='burst'){
+            towerArrow(b,b.ang,mode.spd,dmg,'burst');
+            b.burstLeft=mode.count-1;b.burstT=mode.gap;b.burstDmg=dmg;sfx('arrow');
+          }else if(b.mode==='fan'){
+            const n=mode.count,step=mode.spread*Math.PI/180/(n-1);
+            for(let i=0;i<n;i++)towerArrow(b,b.ang+(i-(n-1)/2)*step,mode.spd,dmg,'fan');
+            sfx('arrow');
+          }else if(b.mode==='lob'){
+            const d=dist(b.x,b.y,best.x,best.y),dur=Math.max(.35,d/mode.spd);
+            const la=Math.atan2(core.y-best.y,core.x-best.x);
+            const lead=Math.min(1.4,dur*.7)*best.spd*foeSlowMult(best);
+            shots.push({type:'lob',x:b.x,y:b.y,x0:b.x,y0:b.y,
+              tx:best.x+Math.cos(la)*lead,ty:best.y+Math.sin(la)*lead,
+              t:0,dur,arc:26+d*5,dmg,radius:mode.radius,z:22,kind:'lob'});
+            sfx('lob');
+          }else if(b.mode==='pierce'){
+            towerArrow(b,b.ang,mode.spd,dmg,'pierce',{pierce:mode.pierce,life:.8});
+            sfx('arrow');sfx('pierceArrow');
+          }else{
+            towerArrow(b,b.ang,mode.spd,dmg,'single');sfx('arrow');
+          }
+        }
+      }
+      if(b.burstLeft>0){
+        b.burstT-=dt;
+        if(b.burstT<=0){
+          b.burstT=TOWER_MODES.burst.gap;b.burstLeft--;
+          towerArrow(b,b.ang,TOWER_MODES.burst.spd,b.burstDmg,'burst');
+          b.flash=.06;b.atkT=.2;sfx('arrow');
+        }
+      }
+    }else if(b.type==='cannon'){
       b.cd-=dt;let best=null,bd=def.range;
       forFoes(b.x,b.y,def.range,f=>{if(f.dead)return;const d=dist(b.x,b.y,f.x,f.y);if(d<bd){bd=d;best=f;}});
       if(best){
@@ -747,8 +808,7 @@ function updateBuilds(dt){
         b.ang+=da*Math.min(1,dt*8);
         if(b.cd<=0){
           b.cd=def.rate;const dmg=def.dmg*P.towerMult;
-          if(b.type==='tower'){shots.push({x:b.x,y:b.y,vx:Math.cos(b.ang)*12,vy:Math.sin(b.ang)*12,type:'arrow',dmg,life:1,z:22});sfx('arrow');}
-          else{shots.push({x:b.x,y:b.y,vx:Math.cos(b.ang)*8,vy:Math.sin(b.ang)*8,type:'cannon',dmg,life:1.2,z:20});sfx('cannon');}
+          shots.push({x:b.x,y:b.y,vx:Math.cos(b.ang)*8,vy:Math.sin(b.ang)*8,type:'cannon',dmg,life:1.2,z:20});sfx('cannon');
           b.flash=.08;
         }
       }
@@ -771,14 +831,20 @@ function shotStepHit(s){
     forFoes(s.x,s.y,1.2,f=>{
       if(dead||f.dead)return;
       if(dist(s.x,s.y,f.x,f.y)<f.r+.22){
-        if(s.type==='wave'){
-          if(!s.hitSet)s.hitSet=new Set();
-          if(s.hitSet.has(f))return; // 同一目标只结算一次穿透
+        if(s.pierce){
+          if(!(s.hitSet instanceof Set))s.hitSet=new Set();
+          if(s.hitSet.has(f))return;
           s.hitSet.add(f);
         }
         damageFoe(f,s.dmg,Math.atan2(s.vy,s.vx),false);
         if(s.type==='wave')FX.swordHit(f.x,f.y,Math.atan2(s.vy,s.vx),false);
-        if(s.type==='wave'){s.pierce--;if(s.pierce<=0)dead=true;}else dead=true;
+        if(s.kind==='pierce'){
+          puff(f.x,f.y,6,'#6fd8ff',3,.35,2.5);
+          ring(f.x,f.y,'rgba(111,216,255,.8)',.1,.7,.25);
+        }else if(s.kind==='fan'||s.kind==='burst'){
+          puff(s.x,s.y,3,TOWER_MODES[s.kind].col,2,.3,2);
+        }
+        if(s.pierce){s.pierce--;if(s.pierce<=0)dead=true;}else dead=true;
       }
     });
     return dead;
@@ -805,6 +871,22 @@ function shotStepHit(s){
 function updateShots(dt){
   for(let i=shots.length-1;i>=0;i--){
     const s=shots[i];
+    // 抛射箭：按飞行时间插值，越过一切障碍，落点范围结算
+    if(s.type==='lob'){
+      s.t+=dt;
+      const k=Math.min(1,s.t/s.dur);
+      s.x=lerp(s.x0,s.tx,k);s.y=lerp(s.y0,s.ty,k);
+      s.z=22+s.arc*4*k*(1-k);
+      if(k>=1){
+        ring(s.x,s.y,'rgba(255,180,84,.85)',.2,s.radius,.4);
+        puff(s.x,s.y,10,'#ffd166',3,.5,3);
+        puff(s.x,s.y,5,'#e8d9b0',1.6,.6,2.5);
+        for(const o of foes){if(o.dead)continue;
+          if(dist(s.x,s.y,o.x,o.y)<s.radius+o.r)damageFoe(o,s.dmg,Math.atan2(o.y-s.y,o.x-s.x),false);}
+        sfx('thud');shake(2);shots.splice(i,1);
+      }
+      continue;
+    }
     const steps=Math.min(8,Math.max(1,Math.ceil(Math.hypot(s.vx,s.vy)*dt/.25)));
     const sx=s.vx*dt/steps,sy=s.vy*dt/steps,st=dt/steps;
     let dead=false;

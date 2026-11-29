@@ -118,6 +118,11 @@ cv.addEventListener('pointerdown',e=>{
   if(S.dragUid&&e.pointerId!==S.dragPointerId)return;
   if(e.button===2){clearAim();return;}
   if(S.aimUid){const uid=S.aimUid;tryPlayAt(uid,mouseWorld[0],mouseWorld[1]);}
+  else if(e.button===0){
+    const tb=towerAt(mouseWorld[0],mouseWorld[1]);
+    if(tb){openTowerPanel(tb);return;}
+    if(towerSel)closeTowerPanel();
+  }
 });
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('wheel',e=>{e.preventDefault();cam.tz=clamp(cam.tz-Math.sign(e.deltaY)*.12,.9,1.9);},{passive:false});

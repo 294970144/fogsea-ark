@@ -363,7 +363,12 @@ function playCard(uid,tx,ty){
   S.stats.played++;bumpSeen('play',def.id);
   if(def.kind==='build'){
     const b=BUILDS[def.build];
-    builds.push({type:def.build,x:tx,y:ty,hp:b.hp,max:b.hp,r:b.r,cd:rand(.2,.8),ang:0,flash:0,pulse:0});
+    const nb={type:def.build,x:tx,y:ty,hp:b.hp,max:b.hp,r:b.r,cd:rand(.2,.8),ang:0,flash:0,pulse:0};
+    if(def.build==='tower'){
+      Object.assign(nb,{lv:1,mode:'single',upT:0,upTo:0,atkT:0,burstLeft:0,burstT:0,burstDmg:0});
+      if(!S.hints.towerPanel){S.hints.towerPanel=true;toast('点击箭塔塔身：切换攻击方式 / 升级','good');}
+    }
+    builds.push(nb);
     bumpSeen('build',def.build);
     rebuildSolids();rebuildTileCost();fieldDirty=true;
     FX.cast(def.build,tx,ty);
