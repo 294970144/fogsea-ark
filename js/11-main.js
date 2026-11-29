@@ -466,6 +466,8 @@ function loop(now){
     S.elapsed+=dt*.3;updateParts(dt*.3);
     if(S.handDirty)renderHand();
   }
+  if(typeof updateAmbient==='function')updateAmbient(dt);   // 环境动态走真实 dt，不受倍速/命中停顿影响
+  if(typeof lightUpdate==='function')lightUpdate(dt);       // 昼夜光照相位平滑推进
   if(S.dragUid&&dragBuildType)drawDragBuild();
   render();syncHUD();
 }

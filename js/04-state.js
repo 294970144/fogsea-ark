@@ -59,6 +59,8 @@ function initRun(){
   UI.toasts.innerHTML='';
   auPhase(false);refreshRes();renderHand();
   rebuildSolids();rebuildTileCost();fieldDirty=true;
+  if(typeof ambientInit==='function')ambientInit();
+  if(typeof lightInit==='function')lightInit();
 }
 function mkCard(id){
   if(!Object.prototype.hasOwnProperty.call(CDEFS,id)||CDEFS[id].weaponAttack)return null;

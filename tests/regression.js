@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
-const ORDER = ['00-core', '01-audio', '02-world', '03-data', '04-state', '05-input',
+const ORDER = ['00-core', '01-audio', '01b-sprites', '02-world', '03-data', '04-state', '05-input',
   '06-hand', '07-combat', '07b-spells', '08-progress', '09-render', '09c-player', '10-ui', '11-main'];
 const SRC = ORDER.map(n => fs.readFileSync(path.join(ROOT, 'js', n + '.js'), 'utf8')).join('\n;\n');
 const noop = () => {};
@@ -107,6 +107,8 @@ function makeEnv(opts = {}) {
     console, document, localStorage, FX: FXStub,
     // 浏览器全局 Element：动画特性检测用；沙箱不提供 animate，动画自然跳过
     Element: function Element(){},
+    // 精灵图加载桩：沙箱不真正加载图片，渲染自动走程序化回退
+    Image: function Image(){ this.width = 16; this.height = 16; this.onload = null; },
     innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1,
     performance: { now: () => 0 },
     matchMedia: () => ({ matches: false, addEventListener: noop }),

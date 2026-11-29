@@ -1,12 +1,29 @@
 'use strict';
 /* ---------------- 绘制 ---------------- */
-function drawShadow(x,y,rx,a=.32){ctx.fillStyle=`rgba(4,10,14,${a})`;ctx.beginPath();ctx.ellipse(x,y,rx,rx*.5,0,0,TAU);ctx.fill();}
+function drawShadow(x,y,rx,a=.32){
+  const L=(typeof LIGHT!=='undefined')?LIGHT:null;
+  if(!L){ctx.fillStyle=`rgba(4,10,14,${a})`;ctx.beginPath();ctx.ellipse(x,y,rx,rx*.5,0,0,TAU);ctx.fill();return;}
+  const dx=L.shadowDx,dy=L.shadowDy,len=L.shadowLen;
+  const ox=dx*rx*.34*len,oy=dy*rx*.34*len;
+  ctx.save();ctx.translate(x+ox,y+oy);ctx.rotate(Math.atan2(dy,dx));
+  ctx.fillStyle=`rgba(4,10,14,${clamp(a*L.shadowMul,0,.9)})`;
+  ctx.beginPath();ctx.ellipse(0,0,rx*len,rx*.5,0,0,TAU);ctx.fill();ctx.restore();
+}
 function drawTree(n){
   const[px,py]=proj(n.x,n.y);
   const sway=Math.sin(S.elapsed*1.2+n.sway)*2+(n.shake>0?rand(-3,3):0);
   drawShadow(px,py+2,16*n.s);
   if(!n.alive){ctx.fillStyle='#3d2f1e';ctx.fillRect(px-4,py-7,8,7);
     ctx.fillStyle='#5a4630';ctx.beginPath();ctx.ellipse(px,py-7,5,2.5,0,0,TAU);ctx.fill();return;}
+  const v=hash(n.x*13,n.y*17);
+  const img=v<.42?SPR.pineA:v<.8?SPR.pineB:SPR.treeBroad;
+  if(img){
+    const h=(v<.8?78:72)*n.s,w=h*img.width/img.height;
+    ctx.save();ctx.translate(px+sway*.4,py+4);ctx.rotate(sway*.004);
+    if(n.burnHits)ctx.filter='saturate(.25) brightness(.55)';
+    ctx.drawImage(img,-w/2,-h,w,h);ctx.restore();
+    return;
+  }
   const s=n.s;
   ctx.fillStyle='#4a3826';ctx.fillRect(px-3*s,py-20*s,6*s,20*s);
   const L=n.burnHits?[[-46,26,'#5a3328'],[-34,30,'#82402b'],[-22,33,'#a4512e']]:[[-46,26,'#14524a'],[-34,30,'#1a6355'],[-22,33,'#20705c']];
@@ -24,6 +41,10 @@ function drawRock(n){
   if(!n.alive){ctx.fillStyle='#5c6a70';
     ctx.beginPath();ctx.ellipse(px-4,py-2,5,3,0,0,TAU);ctx.fill();
     ctx.beginPath();ctx.ellipse(px+5,py-1,4,2.5,0,0,TAU);ctx.fill();return;}
+  // 贴图按 size 配置选档，不再从缩放 s 反推大小；hash 只决定同档内的变体
+  const v=hash(n.x*5,n.y*9);
+  const img=n.size==='large'?(v<.5?SPR.rockM:SPR.rockL):(v<.5?SPR.rockXS:SPR.rockS);
+  if(img){drawSpr(img,px+sh,py+3,img.width/2*n.s,img.height/2*n.s);return;}
   const s=n.s;
   ctx.fillStyle='#66757c';ctx.beginPath();
   ctx.moveTo(px-16*s+sh,py);ctx.lineTo(px-10*s+sh,py-16*s);ctx.lineTo(px+2*s+sh,py-22*s);
@@ -43,8 +64,18 @@ const THROW_ROCK_FRAMES=[
 function drawCrys(n){
   const[px,py]=proj(n.x,n.y),sh=n.shake>0?rand(-2,2):0;
   drawShadow(px,py+2,13*n.s,.25);
-  if(!n.alive){ctx.fillStyle='rgba(87,230,255,.25)';ctx.beginPath();ctx.ellipse(px,py-1,7,3,0,0,TAU);ctx.fill();return;}
+  const purple=n.type==='crysP';
+  if(!n.alive){ctx.fillStyle=purple?'rgba(180,140,255,.25)':'rgba(87,230,255,.25)';ctx.beginPath();ctx.ellipse(px,py-1,7,3,0,0,TAU);ctx.fill();return;}
   const s=n.s,pulse=.7+.3*Math.sin(S.elapsed*2.5+n.sway);
+  const v=hash(n.x*7,n.y*11);
+  // 蓝/紫由节点类型决定，A/B 贴图只是同族变体
+  const img=purple?(v<.5?SPR.crysPurpleA:SPR.crysPurpleB):(v<.5?SPR.crysBlueA:SPR.crysBlueB);
+  if(img){
+    const gl=purple?GLOW.violet:GLOW.cyan;
+    ctx.globalAlpha=.35*pulse;ctx.drawImage(gl,px-20*s,py-26*s,40*s,40*s);ctx.globalAlpha=1;
+    drawSpr(img,px+sh,py+3,img.width/2*n.s,img.height/2*n.s);
+    return;
+  }
   const sh3=[[-8,-20,5],[2,-30,7],[10,-16,4]];
   for(let i=0;i<3;i++){
     const sx=sh3[i][0],sy=sh3[i][1],w=sh3[i][2];
@@ -62,6 +93,7 @@ function drawCore(c){
   const deckY=py-8,frontY=deckY+TH;
   drawShadow(px,py+4,TW,.42);
   // 2×2 格的等距投影，底座顶面比地面高 8 像素。
+  if(SPR.lighthouse){drawSpr(SPR.lighthouse,px,py+10,100,150);}else{
   ctx.fillStyle='#172a31';ctx.beginPath();ctx.moveTo(px-TW,deckY);ctx.lineTo(px,frontY);ctx.lineTo(px,py+TH);ctx.lineTo(px-TW,py);ctx.closePath();ctx.fill();
   ctx.fillStyle='#354b50';ctx.beginPath();ctx.moveTo(px+TW,deckY);ctx.lineTo(px,frontY);ctx.lineTo(px,py+TH);ctx.lineTo(px+TW,py);ctx.closePath();ctx.fill();
   ctx.fillStyle='#53665f';ctx.beginPath();ctx.moveTo(px,deckY-TH);ctx.lineTo(px+TW,deckY);ctx.lineTo(px,frontY);ctx.lineTo(px-TW,deckY);ctx.closePath();ctx.fill();
@@ -91,23 +123,44 @@ function drawCore(c){
   ctx.beginPath();ctx.ellipse(px,oy,17,5+1.5*Math.sin(S.elapsed*1.4),turn,0,TAU);ctx.stroke();
   ctx.strokeStyle=`rgba(255,232,179,${.42*pulse})`;ctx.lineWidth=1;
   ctx.beginPath();ctx.ellipse(px,oy,11,3, -turn*1.4,0,TAU);ctx.stroke();
+  }
   if(c.flash>0){ctx.fillStyle=`rgba(255,77,109,${c.flash})`;ctx.beginPath();ctx.arc(px,oy,25,0,TAU);ctx.fill();}
   if(c.hp<c.max){
     const w=64,r=clamp(c.hp/c.max,0,1);
-    ctx.fillStyle='rgba(7,15,22,.8)';ctx.fillRect(px-w/2,py-112,w,7);
-    ctx.fillStyle=r>.35?'#ffb454':'#ff4d6d';ctx.fillRect(px-w/2+1,py-111,(w-2)*r,5);
+    ctx.fillStyle='rgba(7,15,22,.8)';ctx.fillRect(px-w/2,SPR.lighthouse?py-152:py-112,w,7);
+    ctx.fillStyle=r>.35?'#ffb454':'#ff4d6d';ctx.fillRect(px-w/2+1,(SPR.lighthouse?py-152:py-112)+1,(w-2)*r,5);
   }
 }
 function drawBuild(b){
   const[px,py]=proj(b.x,b.y);drawShadow(px,py+2,20,.3);
   const fl=b.flash>0;
   if(b.type==='wall'){
+    const nb=(dx,dy)=>builds.some(o=>o!==b&&o.type==='wall'&&Math.abs(o.x-(b.x+dx))<.1&&Math.abs(o.y-(b.y+dy))<.1);
+    const ax=nb(1,0)||nb(-1,0),ay=nb(0,1)||nb(0,-1);
+    if(SPR.wallStraight){
+      ctx.save();ctx.translate(px,py);
+      if(ax&&ay&&SPR.wallButtress){
+        if(fl)ctx.filter='brightness(1.7)';
+        ctx.drawImage(SPR.wallButtress,-22.5,-42,45,50);
+      }else{
+        if(!ax)ctx.scale(-1,1);
+        if(fl)ctx.filter='brightness(1.7)';
+        ctx.drawImage(SPR.wallStraight,-16,-33,32,41);
+        const eP=ax?nb(1,0):nb(0,1),eM=ax?nb(-1,0):nb(0,-1);
+        if(SPR.wallEnd){
+          if(!eP)ctx.drawImage(SPR.wallEnd,6,-40,23,47.5);
+          if(!eM){ctx.save();ctx.scale(-1,1);ctx.drawImage(SPR.wallEnd,6,-40,23,47.5);ctx.restore();}
+        }
+      }
+      ctx.restore();
+    }else{
     ctx.fillStyle=fl?'#ffd9a0':'#6b5334';
     ctx.beginPath();ctx.moveTo(px-24,py-4);ctx.lineTo(px,py-16);ctx.lineTo(px+24,py-4);ctx.lineTo(px+24,py+6);ctx.lineTo(px,py+18);ctx.lineTo(px-24,py+6);ctx.closePath();ctx.fill();
     ctx.fillStyle=fl?'#ffe8c4':'#8a6d44';
     ctx.beginPath();ctx.moveTo(px-24,py-4);ctx.lineTo(px,py-16);ctx.lineTo(px+24,py-4);ctx.lineTo(px,py+8);ctx.closePath();ctx.fill();
     ctx.strokeStyle='rgba(40,28,14,.6)';ctx.lineWidth=1.5;
     for(let i=-2;i<=2;i++){ctx.beginPath();ctx.moveTo(px+i*9,py-10+Math.abs(i)*4);ctx.lineTo(px+i*9,py+12+Math.abs(i)*2);ctx.stroke();}
+    }
   }else if(b.type==='tower'){
     const lv=b.lv||1,mode=towerMode(b),fl=b.flash>0;
     const wy=py-25;
@@ -472,6 +525,21 @@ function drawReveal(){
   }
   ctx.closePath();ctx.stroke();ctx.restore();
 }
+function drawDecor(){
+  if(SPR.lamp){
+    for(const[x,y]of[[17,17],[23,17],[17,23],[23,23]]){
+      const[px,py]=proj(x,y);
+      drawSpr(SPR.lamp,px,py+4,13,52);
+      const flick=.7+.3*Math.sin(S.elapsed*5+x*y);
+      ctx.globalAlpha=.5*flick;ctx.drawImage(GLOW.lantern,px-10,py-54,20,20);ctx.globalAlpha=1;
+    }
+  }
+  if(SPR.banner){
+    for(const[x,y]of[[18.5,21.5],[21.5,18.5]]){
+      const[px,py]=proj(x,y);drawSpr(SPR.banner,px,py+4,17,46);
+    }
+  }
+}
 function render(){
   ctx.setTransform(DPR,0,0,DPR,0,0);
   ctx.fillStyle=seaGrad;ctx.fillRect(0,0,W,H);
@@ -484,6 +552,8 @@ function render(){
   ctx.save();
   ctx.translate(W/2+cam.sx,H/2+cam.sy);ctx.scale(cam.z,cam.z);ctx.translate(-cp[0],-cp[1]);
   drawGround();
+  if(typeof drawAmbientGround==='function')drawAmbientGround();   // 草片摆动：贴地面，先于一切实体
+  if(typeof drawDecor==='function')drawDecor();
   drawReveal();
   dlN=0;
   for(const n of nodes)dlPush(n.x+n.y,0,n);
@@ -531,6 +601,7 @@ function render(){
     }
   }
   drawGhost();
+  if(typeof drawAmbientAir==='function')drawAmbientAir();   // 萤火虫/雾晶光点：实体之上、弹体之下
   // 选中箭塔：显示当前档位射程圈（攻击方式主题色）
   if(typeof towerSel!=='undefined'&&towerSel&&S.mode==='play'){
     const b=towerSel,R=towerRange(b),c=proj(b.x,b.y),mc=towerMode(b).col;
@@ -574,7 +645,8 @@ function render(){
     ctx.fillStyle=f.col;ctx.fillText(f.txt,p[0],p[1]-34-(1-t)*22);ctx.globalAlpha=1;
   }
   ctx.restore();
-  const night=(S.mode==='menu'||S.mode==='prep')?.55:S.nightAmt;
+  const night=(typeof LIGHT!=='undefined')?LIGHT.night:((S.mode==='menu'||S.mode==='prep')?.55:S.nightAmt);
+  if(typeof lightAmbientOverlay==='function')lightAmbientOverlay();
   if(night>0.02){
     ctx.fillStyle=`rgba(5,9,22,${.52*night})`;ctx.fillRect(0,0,W,H);
     ctx.globalCompositeOperation='lighter';
