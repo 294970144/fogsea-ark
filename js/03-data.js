@@ -9,6 +9,24 @@ const TUNE={
   // 伤害倍率：默认 1 不改变现有平衡；近战=剑挥砍/剑气，法术=法术牌/法杖/反应/风暴/灼烧
   dmgMul:{melee:1,spell:1},
   dash:{dur:.16,iframe:.28,mult:3.4},
+  // 长矛招式表：windup 起手 / active 命中窗口 / dur 整段时长（秒）；reach 为 P.range 的倍率，
+  // arc 是突刺锥形半角（横扫用 sweep 全弧）。伤害只在命中窗口内、矛尖实际触及目标时结算，
+  // 逻辑与木偶视觉共用同一时间轴（meleeReach / meleePose），不得各自另算。
+  spear:{
+    comboWindow:1.05,rest:.42,
+    moves:{
+      thrust:{windup:.07,active:.10,dur:.30,reach:1,arc:.42,mul:1,knock:3.2,shake:0},
+      rapid:{windup:.04,active:.08,dur:.22,reach:.95,arc:.40,mul:.8,knock:2.4,shake:0},
+      sweep:{windup:.09,active:.16,dur:.38,reach:.95,sweep:2.3,mul:1.15,knock:4.2,shake:2},
+      charge:{windup:.12,active:.14,dur:.42,reach:1.25,arc:.34,mul:1,knock:5,shake:4},
+      dash:{windup:0,active:.26,dur:.26,reach:1.05,arc:.55,mul:.9,knock:5.5,shake:3},
+      finisher:{windup:.16,active:.12,dur:.50,reach:1.15,arc:.5,mul:2.2,knock:6,shake:6}
+    },
+    charge:{time:.75,minMul:1.5,maxMul:3,reachBonus:.35,slow:.55,lunge:.5},
+    finisher:{hpFrac:.22},
+    blood:{hit:5,crit:9,kill:10},
+    stagger:.22,deathT:.5
+  },
   nova:{cost:60,dmg:30,radius:3.1,radiusPer:.12},
   down:{time:3,hpRatio:.6,crysKeep:.8,iframe:2,en:50},
   spell:{range:7.5,reachPer:.20},
@@ -29,6 +47,32 @@ const BUILDS={
   cannon:{name:'雾晶炮',hp:115,r:.46,range:6.6,dmg:26,rate:2.4},
   manawell:{name:'法力之井',hp:80,r:.40,range:3.4,regen:3}
 };
+/* ---------------- 箭塔攻击方式 & 升级档位 ----------------
+   五种攻击方式共用一张表：逻辑（07-combat）、渲染（09-render）、
+   塔身面板与图鉴（10-ui）都按 id 引用，改数值只改这里。
+   dmg/rate 为普通档基准；档位倍率见 TOWER_TIERS。 */
+const TOWER_MODES={
+  single:{name:'单发射击',icon:'reach',col:'#8fe3d0',dmg:9,rate:.85,spd:12,
+    desc:'精准单箭，稳定输出。'},
+  burst:{name:'连射',icon:'sigBurst',col:'#ffd166',dmg:4,rate:1.15,count:3,gap:.09,spd:14,
+    desc:'短间隔三连箭，压制单个目标。'},
+  lob:{name:'抛射攻击',icon:'rain',col:'#ffb454',dmg:16,rate:1.7,radius:1.25,spd:7,
+    desc:'抛物线越过障碍，落点范围伤害。'},
+  fan:{name:'散射攻击',icon:'sigScatter',col:'#57e6ff',dmg:4,rate:1.25,count:5,spread:52,spd:12,
+    desc:'扇面五箭，覆盖成片敌群。'},
+  pierce:{name:'穿透射击',icon:'bolt',col:'#6fd8ff',dmg:13,rate:1.3,pierce:4,spd:18,
+    desc:'高速贯穿箭，一线最多穿透 4 个敌人。'}
+};
+const TOWER_MODE_IDS=Object.keys(TOWER_MODES);
+const TOWER_TIERS=[
+  {name:'普通箭塔',hp:95,dmg:1,rate:1,range:0,modes:['single'],up:{wood:14,stone:8}},
+  {name:'精锐箭塔',hp:150,dmg:1.35,rate:.92,range:.6,modes:['single','burst','lob'],up:{wood:12,stone:12,crys:10}},
+  {name:'传奇箭塔',hp:220,dmg:1.8,rate:.85,range:1.2,modes:TOWER_MODE_IDS,up:null}
+];
+const TOWER_UP_TIME=1.4;
+const towerTier=b=>TOWER_TIERS[clamp((b.lv||1)-1,0,2)];
+const towerMode=b=>TOWER_MODES[b.mode]||TOWER_MODES.single;
+const towerRange=b=>BUILDS.tower.range+towerTier(b).range;
 /* enemy meta：firstNight / crysDrop 供刷怪与图鉴共用；
    spitter 的射击参数、boss 的召唤与践踏参数一并归入，新增敌人只需在此登记。 */
 const FOES={
@@ -87,7 +131,7 @@ const CDEFS={
   wall:{id:'wall',kind:'build',build:'wall',name:'木墙',icon:'wall',color:'#e0b070',cost:{wood:8},
     desc:'筑起木墙阻挡雾裔。打出后卡牌回到弃牌堆，可再次抽到。',w:26},
   tower:{id:'tower',kind:'build',build:'tower',name:'箭塔',icon:'tower',color:'#8fe3d0',cost:{wood:12,stone:6},
-    desc:'自动射击 5.6 格内最近雾裔，每 0.85 秒 9 点伤害。',w:24},
+    desc:'自动射击 5.6 格内最近雾裔，每 0.85 秒 9 点伤害。点击场上箭塔可切换攻击方式并升级：普通 → 精锐 → 传奇，逐步解锁连射、抛射、散射与穿透。',w:24},
   totem:{id:'totem',kind:'build',build:'totem',name:'愈灵图腾',icon:'totem',color:'#6fe08a',cost:{wood:10,crys:4},
     desc:'每秒为 3.2 格内的守灯人恢复 4 点生命。',w:16},
   cannon:{id:'cannon',kind:'build',build:'cannon',name:'雾晶炮',icon:'cannon',color:'#57e6ff',cost:{stone:10,crys:10},
@@ -284,7 +328,7 @@ function fusionRecipesOf(id){
 const WEAPONS={
   sword:{id:'sword',name:'剑',route:'近战路线',icon:'sword',color:'#ffb454',art:'assets/weapons/sword.svg',attack:'melee',slots:3,
     castDelay:0,recharge:.42,
-    desc:'挥砍、剑气、迅击。'},
+    desc:'长矛突刺连段、横扫、蓄力穿刺与冲锋。'},
   flame:{id:'flame',name:'火焰法杖',route:'火焰路线',icon:'flame',color:ELEMCOL.fire,art:'assets/weapons/flame.svg',attack:'spell',spell:'sp_fireball',castDelay:0,recharge:1.05,slots:6,startSigils:['sig_flame'],
     desc:'范围灼烧，火焰蔓延至相邻敌人和树木。'},
   frost:{id:'frost',name:'冰法杖',route:'冰霜路线',icon:'snow',color:ELEMCOL.frost,art:'assets/weapons/frost.svg',attack:'spell',spell:'sp_frostbolt',castDelay:0,recharge:.88,slots:6,startSigils:['sig_frost'],

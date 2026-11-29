@@ -62,6 +62,15 @@ function sfx(n){
     case 'crystal':tone(880,1320,.13,'sine',.16);tone(1760,2200,.1,'sine',.07,.03);break;
     case 'swing':noise(.08,.12,1400,'bandpass');break;
     case 'hit':tone(150,60,.08,'triangle',.26);noise(.05,.18,700);break;
+    // 长矛招式：出手风声与命中金属声分开，暴击/终结另走重音
+    case 'thrust':noise(.06,.14,2200,'bandpass');tone(520,240,.05,'triangle',.06);break;
+    case 'sweep':noise(.12,.16,1100,'bandpass');tone(300,140,.1,'sawtooth',.05);break;
+    case 'chargeUp':tone(180,540,.3,'sine',.08);noise(.25,.06,900,'bandpass');break;
+    case 'pierce':noise(.09,.2,2600,'bandpass');tone(700,180,.09,'sawtooth',.1);break;
+    case 'dashAtk':noise(.12,.18,1800,'bandpass');tone(420,900,.09,'sine',.07);break;
+    case 'finisher':tone(220,60,.22,'sawtooth',.2);noise(.16,.24,600);tone(880,1320,.12,'sine',.08,.04);break;
+    case 'spearHit':tone(210,70,.07,'triangle',.24);noise(.04,.2,1800,'highpass');break;
+    case 'critHit':tone(320,90,.1,'sawtooth',.22);noise(.07,.22,2400,'highpass');tone(1200,1800,.08,'sine',.08,.02);break;
     case 'kill':tone(300,55,.2,'sawtooth',.16);noise(.14,.22,500);break;
     case 'hurt':tone(220,80,.22,'sawtooth',.24);noise(.15,.25,400);break;
     case 'dash':noise(.13,.2,1600,'bandpass');tone(400,900,.1,'sine',.08);break;
@@ -84,6 +93,9 @@ function sfx(n){
     case 'card':tone(420,660,.09,'triangle',.13);noise(.05,.1,2000,'highpass');break;
     case 'salvage':tone(500,180,.22,'sawtooth',.14);noise(.18,.18,900);break;
     case 'swap':tone(420,700,.1,'sine',.12);tone(700,980,.09,'sine',.08,.06);break;
+    case 'lob':noise(.12,.14,1200,'bandpass');tone(500,220,.12,'sine',.08);break;
+    case 'pierceArrow':tone(1400,300,.1,'sawtooth',.07);noise(.06,.1,2600,'highpass');break;
+    case 'thud':tone(120,60,.14,'triangle',.16);noise(.1,.2,500,'lowpass',.05);break;
     case 'heal':[523,784,1046].forEach((f,i)=>tone(f,f,.2,'sine',.12,i*.06));break;
     case 'ward':tone(320,760,.16,'sine',.14);tone(640,960,.12,'sine',.08,.04);break;
     case 'repair':tone(220,180,.05,'triangle',.2);tone(260,220,.05,'triangle',.2,.09);tone(880,1100,.12,'sine',.1,.18);break;

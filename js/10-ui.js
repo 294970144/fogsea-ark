@@ -151,6 +151,7 @@ function syncHUD(){
   UI.coreFx.style.opacity=crit?(.5+.3*Math.sin(S.elapsed*4)).toFixed(2):0;
   const nc=!P.downed&&dist(P.x,P.y,core.x,core.y)<2.8&&core.hp<core.max;
   if(UI.repair._s!==nc){UI.repair._s=nc;UI.repair.classList.toggle('show',nc);}
+  syncTowerPanel();
   syncHand(false);
 }
 function refreshRes(bump){
@@ -534,4 +535,78 @@ $('codexOv').addEventListener('pointerdown',e=>{if(e.target.classList.contains('
 $('cxSearch').addEventListener('input',e=>{cxQuery=e.target.value;cxRenderList();});
 $('btnCodexMenu').addEventListener('click',()=>openCodex('menu'));
 $('btnCodexPause').addEventListener('click',()=>openCodex('pause'));
+
+/* ---------------- 箭塔控制面板 ----------------
+   点击场上箭塔打开：切换攻击方式（按档位解锁）+ 升级。
+   面板跟随塔身屏幕坐标，数值与解锁状态全部派生自 TOWER_MODES / TOWER_TIERS。 */
+let towerSel=null;
+function towerAt(x,y){
+  let best=null,bd=.85;
+  for(const b of builds){if(b.type!=='tower')continue;
+    const d=dist(x,y,b.x,b.y);if(d<bd){bd=d;best=b;}}
+  return best;
+}
+function openTowerPanel(b){towerSel=b;refreshTowerPanel();$('towerPanel').style.display='';sfx('ui');}
+function closeTowerPanel(){towerSel=null;$('towerPanel').style.display='none';}
+function refreshTowerPanel(){
+  const b=towerSel;if(!b)return;
+  const tier=towerTier(b),lv=b.lv||1;
+  $('tpIcon').innerHTML=svg('tower',22,'#8fe3d0');
+  setTxt($('tpName'),tier.name);
+  const modes=$('tpModes');
+  modes.innerHTML=TOWER_MODE_IDS.map(id=>{
+    const m=TOWER_MODES[id],un=tier.modes.includes(id),sel=(b.mode||'single')===id;
+    const need=un?'':(TOWER_TIERS[1].modes.includes(id)?'精锐':'传奇');
+    return `<button class="tpMode${sel?' sel':''}${un?'':' lock'}" data-m="${id}" style="--mc:${m.col}" title="${m.desc}">
+      ${svg(m.icon,18)}<span>${m.name}</span>${un?'':`<i>${need}解锁</i>`}</button>`;
+  }).join('');
+  modes.querySelectorAll('.tpMode').forEach(el=>el.addEventListener('click',()=>{
+    const id=el.dataset.m,tb=towerSel;if(!tb)return;
+    if(!towerTier(tb).modes.includes(id)){toast(`升级后解锁「${TOWER_MODES[id].name}」`,'warn');sfx('deny');return;}
+    if(tb.mode===id)return;
+    tb.mode=id;tb.burstLeft=0;
+    FX.towerMode(tb.x,tb.y,TOWER_MODES[id].col);
+    floater(tb.x,tb.y-.5,TOWER_MODES[id].name,TOWER_MODES[id].col);
+    sfx('swap');refreshTowerPanel();
+  }));
+  const m=towerMode(b),dmg=m.dmg*tier.dmg*P.towerMult,cnt=m.count?m.count+'×':'';
+  $('tpDesc').innerHTML=`<b style="color:${m.col}">${m.name}</b> · ${m.desc}<br>每 ${(m.rate*tier.rate).toFixed(2)} 秒 · ${cnt}${dmg.toFixed(1)} 伤害 · 射程 ${towerRange(b).toFixed(1)} 格`;
+  const up=$('tpUp');
+  if(b.upT>0){up.className='tpUp busy';up.innerHTML='升级中…';up.disabled=true;}
+  else if(lv>=3){up.className='tpUp max';up.innerHTML='已达传奇形态';up.disabled=true;}
+  else{
+    const next=TOWER_TIERS[lv],cost={cost:next.up};
+    up.className='tpUp';up.disabled=!afford(cost);
+    up.innerHTML=`升级为 ${next.name} ${costHtml(cost,true)}`;
+  }
+}
+function syncTowerPanel(){
+  const p=$('towerPanel');if(!p)return;
+  if(!towerSel||S.mode!=='play'||builds.indexOf(towerSel)<0){
+    if(towerSel&&builds.indexOf(towerSel)<0)towerSel=null;
+    p.style.display='none';return;
+  }
+  const b=towerSel;
+  p.style.display='';
+  setTxt($('tpSub'),`等级 ${b.lv||1}/3 · 耐久 ${Math.ceil(b.hp)}/${b.max}`);
+  const up=$('tpUp');
+  if(b.upT>0){if(!up.classList.contains('busy'))refreshTowerPanel();}
+  else if((b.lv||1)<3&&up.disabled===afford({cost:TOWER_TIERS[b.lv].up}))refreshTowerPanel();
+  const cp=proj(cam.x,cam.y),pp=proj(b.x,b.y);
+  const sx=(pp[0]-cp[0])*cam.z+W/2+cam.sx,sy=(pp[1]-cp[1])*cam.z+H/2+cam.sy;
+  const pw=p.offsetWidth||272,ph=p.offsetHeight||230;
+  let left=sx+34;if(left+pw>W-10)left=sx-34-pw;
+  p.style.left=clamp(left,10,Math.max(10,W-pw-10))+'px';
+  p.style.top=clamp(sy-ph*.6,64,Math.max(64,H-ph-186))+'px';
+}
+$('tpClose').addEventListener('click',closeTowerPanel);
+$('tpUp').addEventListener('click',()=>{
+  const b=towerSel;if(!b||b.upT>0||(b.lv||1)>=3)return;
+  const cost={cost:TOWER_TIERS[b.lv].up};
+  if(!afford(cost)){toast('资源不足','warn');sfx('deny');return;}
+  payCost(cost);
+  b.upT=TOWER_UP_TIME;b.upTo=b.lv+1;b.burstLeft=0;
+  FX.towerUpgrade(b.x,b.y,true);sfx('build');
+  refreshTowerPanel();
+});
 

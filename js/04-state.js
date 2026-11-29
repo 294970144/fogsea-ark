@@ -59,6 +59,8 @@ function initRun(){
   UI.toasts.innerHTML='';
   auPhase(false);refreshRes();renderHand();
   rebuildSolids();rebuildTileCost();fieldDirty=true;
+  if(typeof ambientInit==='function')ambientInit();
+  if(typeof lightInit==='function')lightInit();
 }
 function mkCard(id){
   if(!Object.prototype.hasOwnProperty.call(CDEFS,id)||CDEFS[id].weaponAttack)return null;
@@ -223,9 +225,17 @@ function restoreSnapshot(s){
   _putObj(DECK,d.DECK);
   core.hp=d.core.hp;core.max=d.core.max;core.flash=0;core.beam=0;
   _putArr(builds,d.builds.map(o=>_clone(o)));
+  // 旧存档箭塔没有档位/攻击方式字段：补齐默认值，升级与连射状态不跨档残留
+  builds.forEach(b=>{if(b.type==='tower'){
+    b.lv=clamp(b.lv||1,1,3);if(!TOWER_MODES[b.mode])b.mode='single';
+    b.upT=0;b.upTo=0;b.atkT=0;b.burstLeft=0;b.burstT=0;b.burstDmg=0;
+  }});
   _putArr(foes,d.foes.map(o=>_clone(o)));
   _putArr(warns,d.warns.map(o=>_clone(o)));
   _putArr(shots,d.shots.map(o=>_clone(o)));
+  // 旧存档敌人没有后仰字段：补齐；招式时间轴含 Set/目标引用，不跨档残留
+  foes.forEach(f=>{f.stagger=0;f.staggerAng=f.staggerAng||0;});
+  resetMelee();
   nodes.forEach(n=>{n.shake=0;});
   cam.x=P.x;cam.y=P.y;cam.z=cam.tz=1.35;cam.shake=cam.sx=cam.sy=0;
   _putArr(picks,[]);_putArr(parts,[]);_putArr(floats,[]);_putArr(slashes,[]);_putArr(ghosts,[]);

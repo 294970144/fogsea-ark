@@ -1284,6 +1284,19 @@ function playMage(){
   impact(8,0);
 }
 
+/* 箭塔：切换攻击方式的主题色涟漪；升级的金环升腾（small=起手，完整=升档完成） */
+FX.towerMode=function(x,y,col){
+  ringW(x,y,{r0:.2,r1:1.05,col,life:.35,width:.1});
+  burstW(x,y,{n:14,col,spd:1.8,life:.4,size:3,shape:1,z0:26,vz:20,grav:30});
+};
+FX.towerUpgrade=function(x,y,small){
+  ringW(x,y,{r0:.3,r1:small?1.1:1.6,col:'#ffd166',life:.5,width:.12});
+  riseW(x,y,{n:small?30:60,col:'#ffd166',col2:'#ffb454',r:.7,life:1.2,vz:70,size:4,swirl:2.2,stagger:small?.4:.9});
+  if(!small){
+    pillarW(x,y,{col:'#ffd166',h:110,w:22,life:.6});
+    flashW(x,y,{col:'#ffe8b0',size:46,life:.25});
+  }
+};
 const BUILD_THEME={
   wall:{col:WOOD,col2:'#caa060',n:60},
   tower:{col:MINT,col2:'#c8f5e8',n:70},
