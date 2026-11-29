@@ -231,6 +231,9 @@ function restoreSnapshot(s){
   _putArr(foes,d.foes.map(o=>_clone(o)));
   _putArr(warns,d.warns.map(o=>_clone(o)));
   _putArr(shots,d.shots.map(o=>_clone(o)));
+  // 旧存档敌人没有后仰字段：补齐；招式时间轴含 Set/目标引用，不跨档残留
+  foes.forEach(f=>{f.stagger=0;f.staggerAng=f.staggerAng||0;});
+  resetMelee();
   nodes.forEach(n=>{n.shake=0;});
   cam.x=P.x;cam.y=P.y;cam.z=cam.tz=1.35;cam.shake=cam.sx=cam.sy=0;
   _putArr(picks,[]);_putArr(parts,[]);_putArr(floats,[]);_putArr(slashes,[]);_putArr(ghosts,[]);

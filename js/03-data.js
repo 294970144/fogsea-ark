@@ -9,6 +9,24 @@ const TUNE={
   // 伤害倍率：默认 1 不改变现有平衡；近战=剑挥砍/剑气，法术=法术牌/法杖/反应/风暴/灼烧
   dmgMul:{melee:1,spell:1},
   dash:{dur:.16,iframe:.28,mult:3.4},
+  // 长矛招式表：windup 起手 / active 命中窗口 / dur 整段时长（秒）；reach 为 P.range 的倍率，
+  // arc 是突刺锥形半角（横扫用 sweep 全弧）。伤害只在命中窗口内、矛尖实际触及目标时结算，
+  // 逻辑与木偶视觉共用同一时间轴（meleeReach / meleePose），不得各自另算。
+  spear:{
+    comboWindow:1.05,rest:.42,
+    moves:{
+      thrust:{windup:.07,active:.10,dur:.30,reach:1,arc:.42,mul:1,knock:3.2,shake:0},
+      rapid:{windup:.04,active:.08,dur:.22,reach:.95,arc:.40,mul:.8,knock:2.4,shake:0},
+      sweep:{windup:.09,active:.16,dur:.38,reach:.95,sweep:2.3,mul:1.15,knock:4.2,shake:2},
+      charge:{windup:.12,active:.14,dur:.42,reach:1.25,arc:.34,mul:1,knock:5,shake:4},
+      dash:{windup:0,active:.26,dur:.26,reach:1.05,arc:.55,mul:.9,knock:5.5,shake:3},
+      finisher:{windup:.16,active:.12,dur:.50,reach:1.15,arc:.5,mul:2.2,knock:6,shake:6}
+    },
+    charge:{time:.75,minMul:1.5,maxMul:3,reachBonus:.35,slow:.55,lunge:.5},
+    finisher:{hpFrac:.22},
+    blood:{hit:5,crit:9,kill:10},
+    stagger:.22,deathT:.5
+  },
   nova:{cost:60,dmg:30,radius:3.1,radiusPer:.12},
   down:{time:3,hpRatio:.6,crysKeep:.8,iframe:2,en:50},
   spell:{range:7.5,reachPer:.20},
@@ -310,7 +328,7 @@ function fusionRecipesOf(id){
 const WEAPONS={
   sword:{id:'sword',name:'剑',route:'近战路线',icon:'sword',color:'#ffb454',art:'assets/weapons/sword.svg',attack:'melee',slots:3,
     castDelay:0,recharge:.42,
-    desc:'挥砍、剑气、迅击。'},
+    desc:'长矛突刺连段、横扫、蓄力穿刺与冲锋。'},
   flame:{id:'flame',name:'火焰法杖',route:'火焰路线',icon:'flame',color:ELEMCOL.fire,art:'assets/weapons/flame.svg',attack:'spell',spell:'sp_fireball',castDelay:0,recharge:1.05,slots:6,startSigils:['sig_flame'],
     desc:'范围灼烧，火焰蔓延至相邻敌人和树木。'},
   frost:{id:'frost',name:'冰法杖',route:'冰霜路线',icon:'snow',color:ELEMCOL.frost,art:'assets/weapons/frost.svg',attack:'spell',spell:'sp_frostbolt',castDelay:0,recharge:.88,slots:6,startSigils:['sig_frost'],

@@ -232,43 +232,19 @@ function drawBuild(b){
     ctx.fillStyle=r>.4?'#8fe3d0':'#ff4d6d';ctx.fillRect(px-w/2+1,hy+1,(w-2)*r,3);
   }
 }
-function drawPlayer(p){
-  p=p||P;if(p.downed)return;
-  const[px,py]=proj(p.x,p.y),bob=p.moving?Math.sin(p.anim)*2:Math.sin(S.elapsed*2);
-  const sp=proj(Math.cos(p.face),Math.sin(p.face)),flip=sp[0]<0?-1:1;
-  drawShadow(px,py+2,13,.35);
-  const blink=p.ifr>0&&Math.floor(S.elapsed*16)%2===0;
-  ctx.save();ctx.translate(px,py+bob);ctx.scale(flip,1);
-  if(blink)ctx.globalAlpha=.45;
-  const g=ctx.createLinearGradient(0,-30,0,0);
-  g.addColorStop(0,'#2a6b5e');g.addColorStop(1,'#173f3c');ctx.fillStyle=g;
-  ctx.beginPath();ctx.moveTo(0,-30);ctx.quadraticCurveTo(11,-24,9,-2);ctx.quadraticCurveTo(4,2,0,1);
-  ctx.quadraticCurveTo(-6,2,-9,-2);ctx.quadraticCurveTo(-11,-24,0,-30);ctx.closePath();ctx.fill();
-  ctx.strokeStyle='rgba(255,180,84,.7)';ctx.lineWidth=1.5;
-  ctx.beginPath();ctx.moveTo(-8,-4);ctx.quadraticCurveTo(0,0,8,-4);ctx.stroke();
-  ctx.fillStyle='#1e4d46';ctx.beginPath();ctx.arc(0,-30,8,0,TAU);ctx.fill();
-  ctx.fillStyle='#0c1f1c';ctx.beginPath();ctx.arc(2,-29,5,0,TAU);ctx.fill();
-  ctx.fillStyle='#ffd9a0';ctx.fillRect(2,-31,2.4,2);ctx.fillRect(5.5,-31,2.4,2);
-  const lx=-11,ly=-14+Math.sin(S.elapsed*3)*1.5;
-  ctx.strokeStyle='#5a4630';ctx.lineWidth=1.5;
-  ctx.beginPath();ctx.moveTo(-7,-20);ctx.lineTo(lx,ly-4);ctx.stroke();
-  const lg=ctx.createRadialGradient(lx,ly,1,lx,ly,10);
-  lg.addColorStop(0,'#fff3d6');lg.addColorStop(.4,'#ffb454');lg.addColorStop(1,'rgba(255,138,61,0)');
-  ctx.fillStyle=lg;ctx.beginPath();ctx.arc(lx,ly,10,0,TAU);ctx.fill();
-  ctx.fillStyle='#ffe0a8';ctx.fillRect(lx-2.5,ly-3.5,5,7);
-  ctx.strokeStyle='#7a5c34';ctx.strokeRect(lx-2.5,ly-3.5,5,7);
-  ctx.restore();
-  if(p.swingT>0){
-    const t=1-p.swingT/.18,a=p.face-1.1+t*2.2;
-    const tip=proj(p.x+Math.cos(a)*1.5,p.y+Math.sin(a)*1.5);
-    ctx.strokeStyle='rgba(238,247,242,.95)';ctx.lineWidth=3;
-    ctx.beginPath();ctx.moveTo(px,py-14);ctx.lineTo(tip[0],tip[1]-14);ctx.stroke();
-  }
-}
+function drawPlayer(p){drawWatchman(p||P);}
 function drawFoe(f){
   const[px,py]=proj(f.x,f.y),bob=Math.sin(f.anim)*2,fl=f.flash>0;
   drawShadow(px,py+2,f.r*34,.3);
   ctx.save();ctx.translate(px,py+bob*.4);
+  // 受击后仰：朝打击方向短暂倾斜（长矛命中反馈），与死亡动画叠加
+  if(f.stagger>0){
+    const k=f.stagger/TUNE.spear.stagger;
+    const sp=proj(Math.cos(f.staggerAng||0),Math.sin(f.staggerAng||0));
+    const dir=sp[0]<0?-1:1,amt=k*(f.boss?.5:1);
+    ctx.translate(sp[0]*.14*amt,sp[1]*.14*amt);
+    ctx.rotate(dir*.2*amt);
+  }
   const bc=fl?'#ffffff':f.elite?'#c084ff':'#8b5fd6',dc=fl?'#ffffff':'#5a3a9e';
   if(f.type==='crawler'){
     ctx.fillStyle=dc;

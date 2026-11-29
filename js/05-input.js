@@ -63,6 +63,7 @@ addEventListener('keydown',e=>{
     const hi=HAND_KEYS.indexOf(k);
     if(hi>=0&&DECK.hand[hi])selectCard(DECK.hand[hi].uid);
     if(k==='q')castNova();
+    if(k==='j')startMeleeCharge();
     if(k===' ')tryDash();
     if(k==='f')tryRepair();
     if(k==='n')skipToNight();
@@ -89,7 +90,10 @@ addEventListener('keydown',e=>{
     else if(k==='enter'&&e.target===document.body){e.preventDefault();beginRun();}
   }
 });
-addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+addEventListener('keyup',e=>{
+  const k=e.key.toLowerCase();keys[k]=false;
+  if(k==='j')releaseMeleeCharge();
+});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;endDrag();endSlotDrag();});
 addEventListener('pointermove',e=>{
   if(slotDrag){
@@ -191,5 +195,12 @@ if(isTouch){
   stick.addEventListener('pointerup',end);stick.addEventListener('pointercancel',end);
   $('btnDash').addEventListener('pointerdown',e=>{e.preventDefault();auInit();tryDash();});
   $('btnNova').addEventListener('pointerdown',e=>{e.preventDefault();auInit();castNova();});
+  // 触屏蓄力穿刺：按住蓄力，松手释放
+  const ba=$('btnAtk');
+  if(ba){
+    ba.addEventListener('pointerdown',e=>{e.preventDefault();auInit();startMeleeCharge();});
+    ba.addEventListener('pointerup',e=>{e.preventDefault();releaseMeleeCharge();});
+    ba.addEventListener('pointercancel',()=>cancelMelee());
+  }
 }
 

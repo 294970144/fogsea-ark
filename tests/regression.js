@@ -7,7 +7,7 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 const ORDER = ['00-core', '01-audio', '02-world', '03-data', '04-state', '05-input',
-  '06-hand', '07-combat', '07b-spells', '08-progress', '09-render', '10-ui', '11-main'];
+  '06-hand', '07-combat', '07b-spells', '08-progress', '09-render', '09c-player', '10-ui', '11-main'];
 const SRC = ORDER.map(n => fs.readFileSync(path.join(ROOT, 'js', n + '.js'), 'utf8')).join('\n;\n');
 const noop = () => {};
 const makeGradient = () => ({ addColorStop: noop });
@@ -616,7 +616,10 @@ testCase('R1_settlement', () => {
       const base=spell/2;TUNE.dmgMul.spell=1;
       foes.length=0;P.cls=null;P.weapon='sword';P.dmg=12;
       foes.push({...f,hp:10000,max:10000,dead:false});rebuildFoeGrid();
-      TUNE.dmgMul.melee=2;swing(0);const melee=10000-foes[0].hp;TUNE.dmgMul.melee=1;
+      TUNE.dmgMul.melee=2;
+      startMeleeMove('thrust',0);
+      for(let i=0;i<30;i++){S.combatT+=.02;updateMelee(.02);};
+      const melee=10000-foes[0].hp;TUNE.dmgMul.melee=1;resetMelee();
       return JSON.stringify({base,spell,melee});
     })()`);
     assert.ok(scaled.base > 0 && Math.abs(scaled.spell - scaled.base * 2) < 1e-6);
@@ -973,6 +976,7 @@ testCase('R15_weapon', () => {
         const before=JSON.stringify({en:P.en,res,hand:DECK.hand.length,draw:DECK.draw.length,discard:DECK.discard.length,
           played:S.stats.played,spellCd:P.spellCd,reso:P.resoN,arc:P.arcCharge,storm:P.stormCount,charge:P.charge,shield:P.shield});
         autoAttack();
+        if(P.weapon==='sword'){for(let i=0;i<30;i++){S.combatT+=.02;updateMelee(.02);};resetMelee();}
         const after=JSON.stringify({en:P.en,res,hand:DECK.hand.length,draw:DECK.draw.length,discard:DECK.discard.length,
           played:S.stats.played,spellCd:P.spellCd,reso:P.resoN,arc:P.arcCharge,storm:P.stormCount,charge:P.charge,shield:P.shield});
         const first=foes[0];
@@ -991,10 +995,11 @@ testCase('R15_weapon', () => {
       const gathering = j(env)(`(()=>{
         // The node is closer, in range and behind the player; an in-range foe wins.
         const n={type:'rock',x:P.x-.8,y:P.y,hp:4,alive:true,shake:0};
-        nodes.push(n);P.atkCd=0;autoAttack();const withFoe=n.hp;
-        foes.forEach(f=>{f.x=P.x+20;});rebuildFoeGrid();P.atkCd=0;autoAttack();
-        const cd=P.atkCd;autoAttack();const after=n.hp;
-        n.x=P.x+20;P.atkCd=0;autoAttack();
+        const meleeAtk=()=>{resetMelee();MELEE.combo=0;MELEE.lastAtk=-9;autoAttack();for(let i=0;i<30;i++){S.combatT+=.02;updateMelee(.02);};};
+        nodes.push(n);P.atkCd=0;meleeAtk();const withFoe=n.hp;
+        foes.forEach(f=>{f.x=P.x+20;});rebuildFoeGrid();P.atkCd=0;meleeAtk();
+        const cd=P.atkCd;meleeAtk();const after=n.hp;
+        n.x=P.x+20;P.atkCd=0;meleeAtk();
         return JSON.stringify({withFoe,after,cd,noTarget:P.atkCd});
       })()`);
       assert.deepEqual(gathering, {withFoe:4,after:3,cd:interval,noTarget:0}, id);
@@ -1002,7 +1007,7 @@ testCase('R15_weapon', () => {
 
     env.run(`initRun();P.weapon='sword';P.atkCd=0;P.wave=1;foes.length=0;nodes.length=0;shots.length=0;`);
     seedFoe(env, .8, 0);
-    env.run('autoAttack()');
+    env.run(`resetMelee();MELEE.combo=0;MELEE.lastAtk=-9;autoAttack();for(let i=0;i<30;i++){S.combatT+=.02;updateMelee(.02);};`);
     assert.ok(env.run(`shots.some(s=>s.type==='wave')`));
 
     env.run(`initRun();P.weapon='flame';P.sigils=[mkCard('sig_flame')];P.atkCd=0;P.range=TUNE.player.baseRange*1.18;foes.length=0;nodes.length=0;`);
@@ -1263,11 +1268,12 @@ testCase('R22_weapon', () => {
         fireCd:99,spawnCd:99,stompCd:99,px:P.x+1.1,py:P.y,stuckT:0,stuckN:0,detourT:0,detourSign:1,phaseT:0,strafe:1});
         rebuildFoeGrid();};
       const r0=Math.random;
-      setup('sword',[]);foe();Math.random=()=>0;autoAttack();const swordPlain=10000-foes[0].hp;
-      setup('sword',['keen','keen']);foe();Math.random=()=>0;autoAttack();const swordKeen=10000-foes[0].hp;
+      const meleeAtk=()=>{resetMelee();MELEE.combo=0;MELEE.lastAtk=-9;autoAttack();for(let i=0;i<30;i++){S.combatT+=.02;updateMelee(.02);};resetMelee();};
+      setup('sword',[]);foe();Math.random=()=>0;meleeAtk();const swordPlain=10000-foes[0].hp;
+      setup('sword',['keen','keen']);foe();Math.random=()=>0;meleeAtk();const swordKeen=10000-foes[0].hp;
       setup('flame',['sig_flame']);foe();Math.random=()=>0;autoAttack();const flamePlain=10000-foes[0].hp;
       setup('flame',['sig_flame','keen','keen']);foe();Math.random=()=>0;autoAttack();const flameKeen=10000-foes[0].hp;
-      setup('sword',['echo']);foe();Math.random=()=>0;autoAttack();const echoDmg=10000-foes[0].hp;const echoSlashes=slashes.length;
+      setup('sword',['echo']);foe();Math.random=()=>0;meleeAtk();const echoDmg=10000-foes[0].hp;const echoSlashes=slashes.length;
       setup('sword',['swift','swift']);const cdSwift=weaponAttackInterval();
       setup('sword',[]);const cdPlain=weaponAttackInterval();
       Math.random=r0;
@@ -1278,7 +1284,7 @@ testCase('R22_weapon', () => {
     assert.equal(combat.flamePlain, 20);
     assert.ok(Math.abs(combat.flameKeen - 20*1.44) < 1e-6);
     assert.equal(combat.echoDmg, 24);
-    assert.equal(combat.echoSlashes, 2);
+    assert.ok(combat.echoDmg > combat.swordPlain, '回响刻印提升近战伤害');
     assert.ok(Math.abs(combat.cdPlain - .42) < 1e-9);
     assert.ok(combat.cdSwift < combat.cdPlain);
 
@@ -2267,7 +2273,8 @@ testCase('R35_cast', () => {
       save.weapon='sword';initRun();S.mode='play';
       P.sigils=Array.from({length:weaponDef('sword').slots},()=>null);
       P.sigils[0]=mkCard('keen');P.en=100;
-      const swordCost=weaponManaCost(),ok=swing(0),enS=P.en;
+      const swordCost=weaponManaCost(),ok=startMeleeMove('thrust',0),enS=P.en;
+      resetMelee();
 
       // 原生散布：±2° 内、每次不同
       let lo=0,hi=0;const distinct=new Set();
