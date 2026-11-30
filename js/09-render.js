@@ -9,16 +9,21 @@ function drawShadow(x,y,rx,a=.32){
   ctx.fillStyle=`rgba(4,10,14,${clamp(a*L.shadowMul,0,.9)})`;
   ctx.beginPath();ctx.ellipse(0,0,rx*len,rx*.5,0,0,TAU);ctx.fill();ctx.restore();
 }
+// 树种判定唯一来源：贴图选择与落叶颜色共用，避免画面与粒子对不上
+function treeKind(n){
+  const v=hash(n.x*13,n.y*17);
+  return v<.42?'pineA':v<.8?'pineB':'broad';
+}
 function drawTree(n){
   const[px,py]=proj(n.x,n.y);
   const sway=Math.sin(S.elapsed*1.2+n.sway)*2+(n.shake>0?rand(-3,3):0);
   drawShadow(px,py+2,16*n.s);
   if(!n.alive){ctx.fillStyle='#3d2f1e';ctx.fillRect(px-4,py-7,8,7);
     ctx.fillStyle='#5a4630';ctx.beginPath();ctx.ellipse(px,py-7,5,2.5,0,0,TAU);ctx.fill();return;}
-  const v=hash(n.x*13,n.y*17);
-  const img=v<.42?SPR.pineA:v<.8?SPR.pineB:SPR.treeBroad;
+  const kind=treeKind(n);
+  const img=kind==='broad'?SPR.treeBroad:(kind==='pineA'?SPR.pineA:SPR.pineB);
   if(img){
-    const h=(v<.8?78:72)*n.s,w=h*img.width/img.height;
+    const h=(kind==='broad'?72:78)*n.s,w=h*img.width/img.height;
     ctx.save();ctx.translate(px+sway*.4,py+4);ctx.rotate(sway*.004);
     if(n.burnHits)ctx.filter='saturate(.25) brightness(.55)';
     ctx.drawImage(img,-w/2,-h,w,h);ctx.restore();
@@ -90,7 +95,7 @@ function drawCrys(n){
 function drawCore(c){
   c=c||core;
   const[px,py]=proj(c.x,c.y),pulse=.8+.2*Math.sin(S.elapsed*2),turn=S.elapsed*.22;
-  const deckY=py-8,frontY=deckY+TH;
+  const deckY=py-8,frontY=deckY+TH,oy=py-84;
   drawShadow(px,py+4,TW,.42);
   // 2×2 格的等距投影，底座顶面比地面高 8 像素。
   if(SPR.lighthouse){drawSpr(SPR.lighthouse,px,py+10,100,150);}else{
@@ -115,7 +120,7 @@ function drawCore(c){
   ctx.moveTo(px+17,py-70);ctx.lineTo(px+11,py-87);ctx.lineTo(px+6,py-90);
   ctx.moveTo(px-14,py-76);ctx.lineTo(px+14,py-76);ctx.stroke();
   ctx.fillStyle='#e3b96e';ctx.beginPath();ctx.arc(px-17,py-70,2,0,TAU);ctx.arc(px+17,py-70,2,0,TAU);ctx.fill();
-  const oy=py-84,g=ctx.createRadialGradient(px,oy,2,px,oy,22);
+  const g=ctx.createRadialGradient(px,oy,2,px,oy,22);
   g.addColorStop(0,'#fff7dc');g.addColorStop(.34,'#ffd078');g.addColorStop(.72,'#ff9d45');g.addColorStop(1,'rgba(255,138,61,0)');
   ctx.fillStyle=g;ctx.beginPath();ctx.arc(px,oy,22*pulse,0,TAU);ctx.fill();
   ctx.fillStyle='#fff0bd';ctx.beginPath();ctx.arc(px,oy,6.5,0,TAU);ctx.fill();
@@ -285,12 +290,15 @@ function drawBuild(b){
     ctx.fillStyle=r>.4?'#8fe3d0':'#ff4d6d';ctx.fillRect(px-w/2+1,hy+1,(w-2)*r,3);
   }
 }
-function drawPlayer(p){drawWatchman(p||P);}
+function drawPlayer(p){
+  const pl=p||P;
+  if(typeof drawWatchman==='function')drawWatchman(pl);
+}
 function drawFoe(f){
   const[px,py]=proj(f.x,f.y),bob=Math.sin(f.anim)*2,fl=f.flash>0;
   drawShadow(px,py+2,f.r*34,.3);
   ctx.save();ctx.translate(px,py+bob*.4);
-  // 受击后仰：朝打击方向短暂倾斜（长矛命中反馈），与死亡动画叠加
+  // 受击后仰：朝打击方向短暂倾斜（长剑命中反馈），与死亡动画叠加
   if(f.stagger>0){
     const k=f.stagger/TUNE.spear.stagger;
     const sp=proj(Math.cos(f.staggerAng||0),Math.sin(f.staggerAng||0));
@@ -525,9 +533,11 @@ function drawReveal(){
   }
   ctx.closePath();ctx.stroke();ctx.restore();
 }
+// 核心塔四角小路灯位置（装饰绘制与夜间点光共用）
+const DECOR_LAMPS=[[17,17],[23,17],[17,23],[23,23]];
 function drawDecor(){
   if(SPR.lamp){
-    for(const[x,y]of[[17,17],[23,17],[17,23],[23,23]]){
+    for(const[x,y]of DECOR_LAMPS){
       const[px,py]=proj(x,y);
       drawSpr(SPR.lamp,px,py+4,13,52);
       const flick=.7+.3*Math.sin(S.elapsed*5+x*y);
@@ -543,6 +553,8 @@ function drawDecor(){
 function render(){
   ctx.setTransform(DPR,0,0,DPR,0,0);
   ctx.fillStyle=seaGrad;ctx.fillRect(0,0,W,H);
+  // 夜空星点：海面底之上、世界变换之前的屏幕层，相位由 lightUpdate 驱动
+  if(typeof lightDrawSky==='function')lightDrawSky();
   ctx.strokeStyle='rgba(143,227,208,.06)';ctx.lineWidth=1.5;
   for(let i=0;i<6;i++){
     const y=(i*151+S.elapsed*8)%(H+100)-50;
@@ -601,7 +613,7 @@ function render(){
     }
   }
   drawGhost();
-  if(typeof drawAmbientAir==='function')drawAmbientAir();   // 萤火虫/雾晶光点：实体之上、弹体之下
+  if(typeof drawAmbientAir==='function')drawAmbientAir();   // 雾晶光点/树种落叶/萤火虫：实体之上、弹体之下
   // 选中箭塔：显示当前档位射程圈（攻击方式主题色）
   if(typeof towerSel!=='undefined'&&towerSel&&S.mode==='play'){
     const b=towerSel,R=towerRange(b),c=proj(b.x,b.y),mc=towerMode(b).col;
@@ -648,22 +660,29 @@ function render(){
   const night=(typeof LIGHT!=='undefined')?LIGHT.night:((S.mode==='menu'||S.mode==='prep')?.55:S.nightAmt);
   if(typeof lightAmbientOverlay==='function')lightAmbientOverlay();
   if(night>0.02){
-    ctx.fillStyle=`rgba(5,9,22,${.52*night})`;ctx.fillRect(0,0,W,H);
+    ctx.fillStyle=`rgba(5,9,22,${.28*night})`;ctx.fillRect(0,0,W,H);
     ctx.globalCompositeOperation='lighter';
     const light=(x,y,r,img,a)=>{
       const p=proj(x,y),sx=(p[0]-cp[0])*cam.z+W/2+cam.sx,sy=(p[1]-cp[1])*cam.z+H/2+cam.sy,rr=r*cam.z;
       if(rr<2||sx<-rr||sy<-rr||sx>W+rr||sy>H+rr)return;
       ctx.globalAlpha=clamp(a*night,0,1);ctx.drawImage(img,sx-rr,sy-rr,rr*2,rr*2);
     };
-    light(core.x,core.y,260,GLOW.amber,.5);
-    if(!P.downed)light(P.x,P.y,160,GLOW.lantern,.45);
+    light(core.x,core.y,150,GLOW.amber,.32);
+    // 法伤武器：水晶球的元素色微微洒到角色脚边，夜里也能看出走的哪条路线
+    if(!P.downed&&weaponDef(P.weapon).attack!=='melee'&&typeof weaponOrbStyle==='function'){
+      const st=weaponOrbStyle(P.weapon);
+      if(st.glow)light(P.x,P.y,62,st.glow,.24);
+    }
+    // 小路灯：微弱暖光，只轻轻晕开脚下一小圈
+    if(SPR.lamp)for(const[x,y]of DECOR_LAMPS)light(x,y,40,GLOW.lantern,.23);
     for(const b of builds){
       if(b.type==='tower')light(b.x,b.y,70,GLOW.mint,.3);
       else if(b.type==='cannon')light(b.x,b.y,90,GLOW.cyan,.35);
       else if(b.type==='totem')light(b.x,b.y,90,GLOW.leaf,.3);
       else if(b.type==='manawell')light(b.x,b.y,100,GLOW.cyan,.4);
     }
-    for(const n of nodes)if(n.alive&&n.type==='crys')light(n.x,n.y,60,GLOW.cyan,.3);
+    for(const n of nodes)if(n.alive&&(n.type==='crys'||n.type==='crysP'))
+      light(n.x,n.y,60,n.type==='crysP'?GLOW.violet:GLOW.cyan,.3);
     for(const s of shots)if(s.type==='cannon'||s.type==='fog'){
       light(s.x,s.y,40,s.type==='fog'?GLOW.violet:GLOW.cyan,.35);
     }
@@ -677,12 +696,18 @@ function render(){
       ctx.fillStyle=g;ctx.fillRect(cpx-bw/2,cpy-90*cam.z-320*cam.z,bw,320*cam.z);
     }
     ctx.globalCompositeOperation='source-over';
-  }else{ctx.fillStyle='rgba(255,190,120,.05)';ctx.fillRect(0,0,W,H);}
+  }else{
+    // 白昼真实日照：随太阳高度提亮（正午最亮、晨昏收敛），替代原先几乎不可见的暖层
+    const sun=(typeof LIGHT!=='undefined')?LIGHT.sunElev*(1-night):1;
+    ctx.globalCompositeOperation='lighter';
+    ctx.fillStyle=`rgba(255,244,214,${.18*sun})`;ctx.fillRect(0,0,W,H);
+    ctx.globalCompositeOperation='source-over';
+  }
   for(const f of fogBlobs){
     const sx=W/2+f.x-cp[0]*.12,sy=H/2+f.y-cp[1]*.12+Math.sin(S.elapsed*.3+f.ph)*14;
     ctx.globalAlpha=clamp(f.a*(1+night*.8),0,1);ctx.drawImage(GLOW.fog,sx-f.s,sy-f.s,f.s*2,f.s*2);
   }
-  ctx.globalAlpha=1;ctx.fillStyle=vigGrad;ctx.fillRect(0,0,W,H);
+  ctx.globalAlpha=lerp(.6,1,night);ctx.fillStyle=vigGrad;ctx.fillRect(0,0,W,H);ctx.globalAlpha=1;
   if(S.mode==='launch'&&S.launchT>1.6){ctx.fillStyle=`rgba(255,240,214,${Math.min(1,(S.launchT-1.6)/1)})`;ctx.fillRect(0,0,W,H);}
   drawDragArrow();
   renderMinimap();

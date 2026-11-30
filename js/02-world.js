@@ -77,6 +77,8 @@ function scatterNodes(cells,opts={}){
       const hp=TUNE.node.hits[type];
       const n={type,x:c.wx,y:c.wy,hp,max:hp,alive:true,shake:0,
         sway:hash(c.ix+salt,c.iy-salt)*TAU,s:.85+hash(c.ix-salt,c.iy+salt)*.35};
+      // 岩石大小档显式落盘，渲染按 size 选贴图；由 hash 派生，不消耗随机流
+      if(type==='rock')n.size=hash(c.ix-salt*7,c.iy+salt*11)<.28?'large':'small';
       if(opts.lv!==undefined)n.spawnLv=opts.lv;
       if(opts.spawnDelay)n.spawnDelay=opts.spawnDelay(c);
       nodes.push(n);added++;break;

@@ -8,7 +8,7 @@ const TAU=Math.PI*2,TW=64,TH=32;
 const FIELD={
   baseLand:15.6,sandWidth:1.7,coreSafe:4.5,edgeInset:3.3,edgeFallbackInset:6.6,minEdgeSpawns:8,
   noiseScale:.33,noiseAmp:2.6,nodeSpacing:1.8,nodeTries:1200,
-  nodeCounts:{tree:24,rock:14,crys:10},nodeMinD:{tree:4.2,rock:4.6,crys:7},
+  nodeCounts:{tree:24,rock:14,crys:10,crysP:6},nodeMinD:{tree:4.2,rock:4.6,crys:7,crysP:7},
   period:14,delta:2,maxRadius:100,margin:2,chunk:32,maxNodes:3000,revealTime:1.5
 };
 const maxLevel=()=>Math.ceil((FIELD.maxRadius-FIELD.baseLand)/FIELD.delta);

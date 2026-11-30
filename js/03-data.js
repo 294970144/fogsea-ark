@@ -4,14 +4,16 @@
    新增敌人/状态/机制时优先在此登记，再让逻辑与图鉴按 id 引用。 */
 const TUNE={
   core:{max:600,repair:{wood:10,stone:6,heal:70},dawnHeal:40,regen:1},
-  node:{hits:{crys:3,rock:4,tree:3},yield:{crys:[3,5],tree:[4,6],rock:[4,6]},dropCap:8},
+  node:{hits:{crys:3,rock:4,tree:3,crysP:4},yield:{crys:[3,5],tree:[4,6],rock:[4,6],crysP:[4,6]},dropCap:8},
   player:{baseDmg:12,baseRange:1.75},
   // 伤害倍率：默认 1 不改变现有平衡；近战=剑挥砍/剑气，法术=法术牌/法杖/反应/风暴/灼烧
   dmgMul:{melee:1,spell:1},
   dash:{dur:.16,iframe:.28,mult:3.4},
-  // 长矛招式表：windup 起手 / active 命中窗口 / dur 整段时长（秒）；reach 为 P.range 的倍率，
-  // arc 是突刺锥形半角（横扫用 sweep 全弧）。伤害只在命中窗口内、矛尖实际触及目标时结算，
+  // 长剑招式表：windup 起手 / active 命中窗口 / dur 整段时长（秒）；reach 为 P.range 的倍率，
+  // arc 是突刺锥形半角（横扫用 sweep 全弧）。伤害只在命中窗口内、剑尖实际触及目标时结算，
   // 逻辑与木偶视觉共用同一时间轴（meleeReach / meleePose），不得各自另算。
+  // 键名 spear / 全局 MELEE / startMeleeMove 为历史遗留符号，实际武器是剑；为避免改动
+  // 回归基线与存档字段而保留，新增招式仍登记在这里，不要另起一套 melee 表。
   spear:{
     comboWindow:1.05,rest:.42,
     moves:{
@@ -33,7 +35,7 @@ const TUNE={
   reaction:{window:2,cooldown:1.5},
   fireSpread:{radius:1.35,treeTick:.6,treeHits:3},
   ember:{perNight:3,killsDiv:8,winBonus:12},
-  resourceDrop:{tree:'wood',rock:'stone',crys:'crys'},
+  resourceDrop:{tree:'wood',rock:'stone',crys:'crys',crysP:'crys'},
   fusion:{crys:5}, // 熔铸手续费：两张源牌回弃牌堆，产物打出后不再回收
   weapon:{repeatDelay:.14,spread:2}, // 补发间隔（秒）；原生散布：每次施放在瞄准角上随机 ±spread 度
   deck:{shuffleFloor:8}, // 抽牌堆降到 8 张就把弃牌堆并回来重洗
@@ -328,7 +330,7 @@ function fusionRecipesOf(id){
 const WEAPONS={
   sword:{id:'sword',name:'剑',route:'近战路线',icon:'sword',color:'#ffb454',art:'assets/weapons/sword.svg',attack:'melee',slots:3,
     castDelay:0,recharge:.42,
-    desc:'长矛突刺连段、横扫、蓄力穿刺与冲锋。'},
+    desc:'长剑突刺连段、横扫、蓄力穿刺与冲锋。'},
   flame:{id:'flame',name:'火焰法杖',route:'火焰路线',icon:'flame',color:ELEMCOL.fire,art:'assets/weapons/flame.svg',attack:'spell',spell:'sp_fireball',castDelay:0,recharge:1.05,slots:6,startSigils:['sig_flame'],
     desc:'范围灼烧，火焰蔓延至相邻敌人和树木。'},
   frost:{id:'frost',name:'冰法杖',route:'冰霜路线',icon:'snow',color:ELEMCOL.frost,art:'assets/weapons/frost.svg',attack:'spell',spell:'sp_frostbolt',castDelay:0,recharge:.88,slots:6,startSigils:['sig_frost'],

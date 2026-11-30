@@ -196,6 +196,8 @@ function sigilEcho(w,tgt,cast){
 }
 function autoAttack(){
   if(P.downed||P.atkCd>0)return;
+  // 蓄力期间不自动出手：否则 .42s 冷却一到就突刺，会把 .75s 的蓄力清掉
+  if(MELEE.charging)return;
   const w=weaponDef(P.weapon),tgt=nearestTarget(w);
   if(!tgt)return;
   const ang=Math.atan2(tgt.y-P.y,tgt.x-P.x);
@@ -341,8 +343,8 @@ function fireWeaponCast(w,tgt,cast,mul){
 }
 /* 剑同样走施放链：全部功能刻印折进这一次挥砍，分裂成带角度的多段，
    二重在同一帧里重打一次（剑没有弹道时间轴）。 */
-/* ---- 长矛招式时间轴 ----
-   一次出手 = 起手 windup → 命中窗口 active → 收招。伤害只在窗口内、矛尖实际
+/* ---- 长剑招式时间轴 ----
+   一次出手 = 起手 windup → 命中窗口 active → 收招。伤害只在窗口内、剑尖实际
    触及目标的那一帧结算；同一招式对同一目标只命中一次（每发各自 hitSet）。
    逻辑与木偶视觉共用 meleeReach/meleePose 同一时间轴，判定不会早于画面。
    MELEE 是瞬态（含 Set/目标引用），不入存档；读档时 resetMelee() 清空。 */
@@ -350,8 +352,8 @@ const MELEE={move:null,pending:[],combo:0,lastAtk:-9,charging:false,charge:0};
 function resetMelee(){MELEE.move=null;MELEE.pending.length=0;MELEE.charging=false;MELEE.charge=0;}
 function cancelMelee(){resetMelee();}
 const _smo=k=>k*k*(3-2*k);
-/* 矛尖当前伸出长度（世界格）：起手回拉、窗口内前伸、收招收回。
-   视觉层的矛尖世界坐标由它推出，两边不得各自另算。 */
+/* 剑尖当前伸出长度（世界格）：起手回拉、窗口内前伸、收招收回。
+   视觉层的剑尖世界坐标由它推出，两边不得各自另算。 */
 function meleeReach(m){
   const cfg=TUNE.spear.moves[m.kind],R=P.range*(m.reachMul||1),rest=TUNE.spear.rest;
   const t=cfg.dur-m.t;
@@ -416,7 +418,8 @@ function startMeleeMove(kind,ang,opts){
   const pl=bonus?null:swordPlan();
   const shots=pl?pl.shots:[{off:0,mul:1}],rep=pl?pl.rep:{n:1,mul:1};
   P.face=ang;P.swingT=.18;
-  MELEE.charging=false;MELEE.charge=0;
+  // 只有正常出手才收掉蓄力；回响/补发/冲锋等附加招式不得偷偷吞掉玩家按住的穿刺
+  if(!bonus){MELEE.charging=false;MELEE.charge=0;}
   MELEE.move={kind,ang,t:opts.dur||cfg.dur,mul:opts.mul==null?1:opts.mul,reachMul:opts.reachMul||1,
     shots,hitSets:shots.map(()=>new Set()),hitAny:false,echo:!!opts.echo,dash:!!opts.dash};
   // 二重：同一招式错峰再打一遍（排队列，不抢占当前动作）
@@ -447,7 +450,7 @@ function updateMelee(dt){
     }
   }
 }
-/* 命中扫描：突刺系按「矛尖伸出长度 ≥ 目标距离-半径」且落在锥形内；
+/* 命中扫描：突刺系按「剑尖伸出长度 ≥ 目标距离-半径」且落在锥形内；
    横扫按刀刃已扫过的弧段。目标在窗口内逐渐进入触及范围时才掉血，不会提前。 */
 function meleeHitScan(m){
   const cfg=TUNE.spear.moves[m.kind],dm=sigilMods().dmg*m.mul;
@@ -466,7 +469,7 @@ function meleeHitScan(m){
         const pad=Math.atan2(hitRadius(t),Math.max(.3,d));
         return rel<=swept+pad;
       }
-      // 贴脸时角度抖动会误判，但方向仍须与出矛一致：放宽到前方半球即可，
+      // 贴脸时角度抖动会误判，但方向仍须与出剑一致：放宽到前方半球即可，
       // 不能无条件放行——否则正/侧后方的贴脸目标也会被突刺命中（方向失效）。
       const arc=cfg.arc+Math.atan2(hitRadius(t),Math.max(.3,d));
       if(d<.5)return Math.abs(da)<=Math.PI/2;
@@ -514,7 +517,8 @@ function startMeleeCharge(){
   MELEE.charging=true;MELEE.charge=0;sfx('chargeUp');
 }
 function releaseMeleeCharge(){
-  if(!MELEE.charging)return;
+  // 即使蓄力标记被别的瞬态流程清掉，只要还有蓄力值就仍允许穿刺出手
+  if(!MELEE.charging&&MELEE.charge<=0)return;
   const c=MELEE.charge;MELEE.charging=false;MELEE.charge=0;
   if(S.mode!=='play'||P.downed)return;
   const C=TUNE.spear.charge;
@@ -528,7 +532,8 @@ function damageFoe(f,dmg,ang,crit,opts){
   if(f.dead)return;
   opts=opts||{};
   f.hp-=dmg;f.flash=.13;S.stats.dmg+=dmg;
-  if(!opts.noKnock){f.kx+=Math.cos(ang)*3.2;f.ky+=Math.sin(ang)*3.2;}
+  // 击退力度由招式配置提供；未配置时沿用 3.2 的通用默认值
+  if(!opts.noKnock){const kb=opts.knock==null?3.2:opts.knock;f.kx+=Math.cos(ang)*kb;f.ky+=Math.sin(ang)*kb;}
   if(!opts.dot){
     floater(f.x,f.y,Math.round(dmg),crit?'#ffb454':'#eef7f2',crit);
     puff(f.x,f.y,4,'#c9a8ff',2.4,.4,2.5);
@@ -565,7 +570,7 @@ function killFoe(f){
 }
 function hitNode(n){
   n.hp--;n.shake=.2;
-  const cols={tree:'#6fe08a',rock:'#b9c4c9',crys:'#57e6ff'};
+  const cols={tree:'#6fe08a',rock:'#b9c4c9',crys:'#57e6ff',crysP:'#b98cff'};
   puff(n.x,n.y,5,cols[n.type],2,.45,2.5);
   sfx(n.type==='tree'?'chop':n.type==='rock'?'stone':'crystal');
   if(n.hp<=0){
@@ -663,7 +668,7 @@ function tryDash(){
   if(!dx&&!dy){dx=Math.cos(P.face);dy=Math.sin(P.face);}
   const m=Math.hypot(dx,dy)||1;
   P.dashDx=dx/m;P.dashDy=dy/m;P.dashT=TUNE.dash.dur;P.dashCd=P.dashCdMax;P.ifr=Math.max(P.ifr,TUNE.dash.iframe);sfx('dash');
-  // 冲锋：持矛冲刺顺带突刺，沿路径每个目标只命中一次；不耗雾能不吃冷却
+  // 冲锋：持剑冲刺顺带突刺，沿路径每个目标只命中一次；不耗雾能不吃冷却
   if(weaponDef(P.weapon).attack==='melee')
     startMeleeMove('dash',Math.atan2(P.dashDy,P.dashDx),{dash:true,dur:TUNE.dash.dur+.1});
 }

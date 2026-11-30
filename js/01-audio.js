@@ -62,7 +62,7 @@ function sfx(n){
     case 'crystal':tone(880,1320,.13,'sine',.16);tone(1760,2200,.1,'sine',.07,.03);break;
     case 'swing':noise(.08,.12,1400,'bandpass');break;
     case 'hit':tone(150,60,.08,'triangle',.26);noise(.05,.18,700);break;
-    // 长矛招式：出手风声与命中金属声分开，暴击/终结另走重音
+    // 长剑招式：出手风声与命中金属声分开，暴击/终结另走重音
     case 'thrust':noise(.06,.14,2200,'bandpass');tone(520,240,.05,'triangle',.06);break;
     case 'sweep':noise(.12,.16,1100,'bandpass');tone(300,140,.1,'sawtooth',.05);break;
     case 'chargeUp':tone(180,540,.3,'sine',.08);noise(.25,.06,900,'bandpass');break;

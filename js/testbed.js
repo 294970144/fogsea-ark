@@ -141,7 +141,7 @@
   }
 
   /* ---------- 场景对象：默认空场，手动增删；类型/数值全部引用引擎定义 ---------- */
-  const NODE_RES={tree:'wood',rock:'stone',crys:'crys'};   // 仅用于显示中文名
+  const NODE_RES={tree:'wood',rock:'stone',crys:'crys',crysP:'crys'};   // 仅用于显示中文名
   function nodeLabel(t){const k=NODE_RES[t];return (k&&RESNAME[k])||t;}
   function buildSpawnTypes(){
     const res=el('tbResTypes'),foe=el('tbFoeTypes');
@@ -215,7 +215,9 @@
     if(!tbPlacing)return;
     if(tbPlacing.kind==='node'){
       const hp=TUNE.node.hits[tbPlacing.type];
-      nodes.push({type:tbPlacing.type,x,y,hp,max:hp,alive:true,shake:0,sway:rand(TAU),s:rand(.85,1.2)});
+      const n={type:tbPlacing.type,x,y,hp,max:hp,alive:true,shake:0,sway:rand(TAU),s:rand(.85,1.2)};
+      if(tbPlacing.type==='rock')n.size=hash(x*7,y*11)<.28?'large':'small';
+      nodes.push(n);
       rebuildSolids();fieldDirty=true;
       toast('放置资源：'+nodeLabel(tbPlacing.type),'good');
     }else{

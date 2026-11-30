@@ -6,8 +6,11 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
+// 与 index.html 的 <script src> 顺序保持一致（09b-fx 用沙箱 FXStub 替代、vendor/three 不进沙箱）。
+// R41_manifest_sync 会断言这份 ORDER 与 index.html / testbed.html 派生出的清单一致。
 const ORDER = ['00-core', '01-audio', '01b-sprites', '02-world', '03-data', '04-state', '05-input',
-  '06-hand', '07-combat', '07b-spells', '08-progress', '09-render', '09c-player', '10-ui', '11-main'];
+  '06-hand', '07-combat', '07b-spells', '08-progress', '09-render', '09c-player', '09d-ambient', '09e-light',
+  '10-ui', '11-main'];
 const SRC = ORDER.map(n => fs.readFileSync(path.join(ROOT, 'js', n + '.js'), 'utf8')).join('\n;\n');
 const noop = () => {};
 const makeGradient = () => ({ addColorStop: noop });
@@ -2350,6 +2353,124 @@ testCase('C0_new_card_wiring', () => {
   assert.ok(codexUsesDerived, '图鉴刻印页必须遍历派生名单，不得手写刻印清单');
 });
 
+
+testCase('R38_charge_sky_crystal_rock_knock', () => {
+  const env = makeEnv();
+  const withFoe = j(env)(`(()=>{
+    initRun();S.mode='play';P.weapon='sword';P.atkCd=0;P.en=100;P.maxEn=100;
+    foes.length=0;nodes.length=0;shots.length=0;resetMelee();
+    foes.push({type:'crawler',x:P.x+1,y:P.y,hp:10000,max:10000,spd:0,dmg:6,r:.32,xp:5,coreDmg:6,
+      atkCd:99,retarget:99,target:'core',kx:0,ky:0,flash:0,anim:0,elite:false,boss:false,dead:false,
+      fireCd:99,spawnCd:99,stompCd:99,px:P.x+1,py:P.y,stuckT:0,stuckN:0,detourT:0,detourSign:1,phaseT:0,strafe:1});
+    rebuildFoeGrid();
+    startMeleeCharge();autoAttack();
+    const interrupted=!!MELEE.move||!MELEE.charging;
+    for(let i=0;i<40;i++)updateMelee(.02);
+    const c=MELEE.charge;releaseMeleeCharge();
+    return JSON.stringify({interrupted,full:c>.5,kind:MELEE.move&&MELEE.move.kind});
+  })()`);
+  assert.deepEqual(withFoe, { interrupted: false, full: true, kind: 'charge' }, '蓄力不被自动攻击打断，松手打出穿刺');
+
+  const noFoe = j(env)(`(()=>{
+    initRun();S.mode='play';P.weapon='sword';foes.length=0;nodes.length=0;P.en=100;resetMelee();
+    startMeleeCharge();for(let i=0;i<40;i++)updateMelee(.02);releaseMeleeCharge();
+    return JSON.stringify({kind:MELEE.move&&MELEE.move.kind,charging:MELEE.charging});
+  })()`);
+  assert.deepEqual(noFoe, { kind: 'charge', charging: false }, '无目标时蓄力也能正常释放');
+
+  const knock = j(env)(`(()=>{
+    const f={x:0,y:0,hp:10000,kx:0,ky:0,flash:0};
+    damageFoe(f,1,0,false,{knock:6,dot:true});const configured=f.kx;
+    f.kx=0;f.ky=0;damageFoe(f,1,0,false,{dot:true});
+    return JSON.stringify({configured,default:f.kx});
+  })()`);
+  assert.deepEqual(knock, { configured: 6, default: 3.2 }, '击退力度读取招式配置，缺省值保持 3.2');
+
+  const nodesOut = j(env)(`(()=>{
+    initRun();
+    const rocks=nodes.filter(n=>n.type==='rock');
+    return JSON.stringify({
+      purple:!!TUNE.node.hits.crysP&&!!TUNE.node.yield.crysP&&TUNE.resourceDrop.crysP==='crys'&&nodes.some(n=>n.type==='crysP'),
+      sized:rocks.length>0&&rocks.every(n=>!!n.size),
+      large:rocks.some(n=>n.size==='large')
+    });
+  })()`);
+  assert.deepEqual(nodesOut, { purple: true, sized: true, large: true }, '紫晶矿脉与大小岩石档位均实际生成');
+  assert.ok(/typeof lightDrawSky==='function'\s*\)\s*lightDrawSky\(\)/.test(SRC), '夜空点缀已接入渲染');
+  assert.equal(/GLOW\.(amber|frost)[^\n]*\n[^\n]*arc\(/.test(SRC.slice(SRC.indexOf('function lightDrawSky'), SRC.indexOf('function lightAmbientOverlay'))), false, '俯视天空不画日月本体');
+});
+
+testCase('R39_spell_weapon_element_orb', () => {
+  const env = makeEnv();
+  const ok = env.run(`['flame','frost','arcane'].every(id=>{
+    const w=weaponDef(id),st=weaponOrbStyle(id);
+    return w.attack==='spell'&&st.color===w.color&&!!st.glow&&
+      st.glowKey===({flame:'fire',frost:'frost',arcane:'arcane'})[id];
+  })`);
+  assert.equal(ok, true, '法伤武器水晶球使用各自元素颜色与对应光晕');
+  assert.ok(/const drawWeapon=meleeWeapon\?drawSword:drawOrb/.test(SRC), '仅剑保留剑身，法杖改为水晶球');
+  assert.ok(/globalCompositeOperation='lighter'[\s\S]{0,240}st\.glow/.test(SRC), '水晶球带叠加式元素辉光');
+  assert.ok(/weaponOrbStyle\(P\.weapon\)/.test(SRC), '元素光会照亮夜间场景');
+});
+
+testCase('R40_tree_leaves_follow_tree_kind', () => {
+  const env = makeEnv();
+  // 09d-ambient 已随 ORDER 进入沙箱，不再手动重复加载
+  const out = j(env)(`(()=>{
+    ambientInit();cam.x=P.x;cam.y=P.y;ambSyncCam();
+    nodes.length=0;nodes.push({type:'tree',x:P.x,y:P.y,hp:3,max:3,alive:true,shake:0,sway:0,s:1});
+    const orig=treeKind;
+    treeKind=()=> 'broad';AMB.leaves.length=0;ambSpawnLeaf();const broad=AMB.leaves[0]&&AMB.leaves[0].kind;
+    treeKind=()=> 'pineA';AMB.leaves.length=0;ambSpawnLeaf();const pine=AMB.leaves[0]&&AMB.leaves[0].kind;
+    treeKind=orig;
+    return JSON.stringify({broad,pine,cap:AMB_CAP.leaf});
+  })()`);
+  assert.deepEqual(out, { broad: 'broad', pine: 'pine', cap: 30 }, '落叶种类跟随树种判定，且数量有上限');
+  assert.ok(/function treeKind\(n\)/.test(SRC), '贴图与落叶共用树种判定');
+});
+
+/* 脚本清单一致性：项目里 index.html / testbed.html / 本测试 ORDER 三处各自维护脚本顺序。
+   新增脚本漏改任何一处，都会导致该入口渲染缺件（如测试场缺 SPR/LIGHT）或沙箱未覆盖。
+   这里从文件实际内容派生三份清单做比对，让"漏同步"当场变红，而不是靠人记。 */
+testCase('R41_manifest_sync', () => {
+  const scriptsOf = file => {
+    const html = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    return [...html.matchAll(/<script\s+src="(?:js\/)?([^"]+\.js)"/g)].map(m => m[1]);
+  };
+  const game = scriptsOf('index.html');
+  const tb = scriptsOf('testbed.html');
+
+  // testbed 与游戏脚本清单严格一致，仅末尾多一个 testbed.js（测试场专用入口）
+  assert.deepEqual(tb.slice(0, -1), game, 'testbed.html 脚本清单须与 index.html 完全一致（仅末尾多 testbed.js）');
+  assert.equal(tb[tb.length - 1], 'testbed.js', 'testbed.js 必须是测试场最后一个脚本');
+
+  // 沙箱 ORDER = 游戏清单去掉 vendor/three（three.min 不进 vm）与 09b-fx（沙箱用 FXStub 替代）
+  const sandbox = game.filter(n => n !== 'vendor/three.min.js' && n !== '09b-fx.js').map(n => n.replace(/\.js$/, ''));
+  assert.deepEqual(ORDER, sandbox, 'ORDER 须与 index.html 派生清单一致（除 09b-fx/vendor 沙箱替身）');
+
+  // 反向守护：ORDER 里的脚本文件必须真实存在，避免拼错路径却因 typeof 守卫静默跳过
+  for (const n of ORDER) assert.ok(fs.existsSync(path.join(ROOT, 'js', n + '.js')), `ORDER 脚本缺失: ${n}.js`);
+});
+
+/* 环境层独立随机流：雾点/落叶/萤火虫不得消耗 Math.random 主序列，否则开局地形与
+   前 7 夜刷怪/掉落基线会被推移。R0 基线已验证数值，这里从源码与运行时双重锁定约定：
+   09d 里不得出现 Math.random 或裸 rand（只能用 ambRand 独立流）。 */
+testCase('R42_ambient_independent_rng', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'js', '09d-ambient.js'), 'utf8');
+  const code = src.split('\n').filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+  assert.equal(/\bMath\.random\s*\(/.test(code), false, '环境层不得调用 Math.random');
+  assert.equal(/(?<![A-Za-z])rand\s*\(/.test(code), false, '环境层不得调用主随机流 rand()');
+  assert.ok(/\bambRand\s*\(/.test(code) && /ambSeed\^=ambSeed<<13/.test(code), '环境层须使用独立 xorshift 流');
+
+  const env = makeEnv();
+  const shape = j(env)(`(()=>{
+    initRun();
+    for(let i=0;i<120;i++)updateAmbient(1/60);
+    return JSON.stringify({ready:AMB.ready,motes:AMB.motes.length,leaves:AMB.leaves.length});
+  })()`);
+  assert.equal(shape.ready, true, '环境层完成初始化');
+  assert.ok(shape.motes > 0 && shape.leaves > 0, '独立随机流仍能驱动雾点与落叶生成');
+});
 
 function main() {
   if (process.env.CAPTURE) {

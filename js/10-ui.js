@@ -501,10 +501,10 @@ function cxDrawPreview(dt){
     ctx.drawImage(GLOW[gk],-72,-104,144,144);
     ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
     const t=cxT;
-    if(k==='player')drawPlayer({x:0,y:0,downed:false,moving:false,anim:0,face:.6,ifr:0,swingT:0});
+    if(k==='player')drawPlayer({x:0,y:0,downed:false,moving:false,anim:0,face:.6,ifr:0,swingT:0,weapon:P.weapon});
     else if(k==='core'){ctx.save();ctx.scale(coreScale,coreScale);drawCore({x:0,y:0,hp:1,max:1,flash:0});ctx.restore();}
     else if(k==='tree')drawTree({type:'tree',x:0,y:0,alive:true,shake:0,sway:0,s:1.15});
-    else if(k==='rock')drawRock({type:'rock',x:0,y:0,alive:true,shake:0,sway:0,s:1.25});
+    else if(k==='rock')drawRock({type:'rock',x:0,y:0,alive:true,shake:0,sway:0,s:1.25,size:'large'});
     else if(k==='crys')drawCrys({type:'crys',x:0,y:0,alive:true,shake:0,sway:0,s:1.3});
     else if(BUILDS[k]){ctx.save();ctx.scale(1.25,1.25);
       drawBuild({type:k,x:0,y:0,hp:1,max:1,r:.4,flash:0,pulse:t,ang:Math.sin(t*.6)*.9});ctx.restore();}
